@@ -1,0 +1,97 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 960 280" width="960" height="280" fill="none">
+  <defs>
+    <linearGradient id="bgPlate" x1="0" y1="0" x2="960" y2="280" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#0E1116" />
+      <stop offset="50%" stop-color="#090B0E" />
+      <stop offset="100%" stop-color="#060709" />
+    </linearGradient>
+    <linearGradient id="metalSilver" x1="64" y1="44" x2="216" y2="236" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#EEF2F7" />
+      <stop offset="55%" stop-color="#B0B8C5" />
+      <stop offset="100%" stop-color="#707987" />
+    </linearGradient>
+    <linearGradient id="metalMuted" x1="150" y1="44" x2="240" y2="236" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#C4CCD8" />
+      <stop offset="100%" stop-color="#5B6370" />
+    </linearGradient>
+    <linearGradient id="burntOrange" x1="140" y1="40" x2="140" y2="240" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#F28444" />
+      <stop offset="50%" stop-color="#D95D24" />
+      <stop offset="100%" stop-color="#8E3610" />
+    </linearGradient>
+  </defs>
+
+  <!-- Primary Dark Charcoal Framed Plate -->
+  <polygon
+    points="24,8 936,8 952,24 952,256 936,272 24,272 8,256 8,24"
+    fill="url(#bgPlate)"
+    stroke="#282E38"
+    stroke-width="2"
+  />
+  <!-- Inner Corner Framing Ticks -->
+  <path d="M26 22H52M26 22V48M934 22H908M934 22V48M26 258H52M26 258V232M934 258H908M934 258V232" stroke="#D95D24" stroke-width="1.75" opacity="0.8" />
+
+  <!-- Emblem Mark: Fractured Compiler Monolith -->
+  <g transform="translate(46, 40)">
+    <!-- Outer Die Octagon -->
+    <polygon
+      points="46,10 154,10 190,46 190,154 154,190 46,190 10,154 10,46"
+      stroke="#2D3440"
+      stroke-width="2"
+      fill="#07080A"
+    />
+    <!-- Left Silver Bracket -->
+    <path d="M80 34L34 100L80 166H58L12 100L58 34H80Z" fill="url(#metalSilver)" />
+    <path d="M86 58L56 100L86 142H73L43 100L73 58H86Z" fill="#7D8694" opacity="0.65" />
+    <!-- Right Silver Bracket -->
+    <path d="M120 34H142L188 100L142 166H120L166 100L120 34Z" fill="url(#metalMuted)" />
+    <path d="M114 58H127L157 100L127 142H114L144 100L114 58Z" fill="#525A66" opacity="0.7" />
+    <!-- Central Burnt Orange Conduit -->
+    <rect x="95" y="20" width="10" height="160" fill="url(#burntOrange)" />
+    <!-- Diamond Pulse Core -->
+    <path d="M100 72L128 100L100 128L72 100L100 72Z" fill="#0B0D10" stroke="#EA7338" stroke-width="3.5" />
+    <path d="M100 84L116 100L100 116L84 100L100 84Z" fill="#EA7338" />
+  </g>
+
+  <!-- Vertical Structural Divider -->
+  <line x1="278" y1="54" x2="278" y2="226" stroke="#282E38" stroke-width="1.5" />
+  <rect x="276" y="122" width="4" height="36" fill="#D95D24" />
+
+  <!-- Cinematic Vector Wordmark -->
+  <g transform="translate(314, 0)">
+    <text
+      x="0"
+      y="96"
+      fill="#9CA5B4"
+      font-family="'Chakra Petch', 'Rajdhani', 'Segoe UI', sans-serif"
+      font-size="26"
+      font-weight="600"
+      letter-spacing="11"
+    >THE LAST</text>
+
+    <text
+      x="-2"
+      y="162"
+      fill="#E8ECF2"
+      font-family="'Chakra Petch', 'Rajdhani', 'Segoe UI', sans-serif"
+      font-size="66"
+      font-weight="700"
+      letter-spacing="5"
+    >PROGRAMMER</text>
+
+    <!-- Ember Accent Rule -->
+    <rect x="0" y="182" width="132" height="3" fill="#D95D24" />
+    <rect x="140" y="183" width="440" height="1" fill="#2D3440" />
+
+    <!-- Tagline -->
+    <text
+      x="0"
+      y="218"
+      fill="#9CA5B4"
+      font-family="'Plus Jakarta Sans', 'Segoe UI', sans-serif"
+      font-size="16"
+      font-weight="500"
+      letter-spacing="3.5"
+    >ONE WORLD. ONE SURVIVOR. ONE LAST CHANCE.</text>
+  </g>
+</svg>

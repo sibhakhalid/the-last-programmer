@@ -1,0 +1,6 @@
+{
+  "name": "The Last Programmer",
+  "description": "One World. One Survivor. One Last Chance. Official project foundation, brand identity system, and interactive 3D landing experience for THE LAST PROGRAMMER.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

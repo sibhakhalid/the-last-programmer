@@ -1,0 +1,14 @@
+{
+  "appId": "com.thelastprogrammer.game",
+  "appName": "THE LAST PROGRAMMER",
+  "webDir": "dist",
+  "bundledWebRuntime": false,
+  "server": {
+    "androidScheme": "https"
+  },
+  "android": {
+    "backgroundColor": "#07080A",
+    "allowMixedContent": false,
+    "webContentsDebuggingEnabled": false
+  }
+}

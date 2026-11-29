@@ -1,0 +1,110 @@
+@import 'tailwindcss';
+@custom-variant dark (&:where(.dark, .dark *));
+
+:root {
+  --tlp-bg-abyssal: #07080a;
+  --tlp-bg-charcoal: #101318;
+  --tlp-surface-gunmetal: #181c23;
+  --tlp-border-alloy: #282e38;
+  --tlp-silver-muted: #9ca5b4;
+  --tlp-silver-bright: #dce2ec;
+  --tlp-accent-ember: #d95d24;
+  --tlp-accent-flare: #ea7338;
+  --tlp-accent-rust: #8e3610;
+
+  --tlp-font-display: 'Chakra Petch', system-ui, sans-serif;
+  --tlp-font-sans: 'Plus Jakarta Sans', system-ui, sans-serif;
+  --tlp-font-mono: 'JetBrains Mono', ui-monospace, monospace;
+}
+
+@layer base {
+  html {
+    background-color: var(--tlp-bg-abyssal);
+    color: var(--tlp-silver-bright);
+    font-family: var(--tlp-font-sans);
+    scroll-behavior: smooth;
+  }
+
+  body {
+    min-height: 100vh;
+    background-color: var(--tlp-bg-abyssal);
+    color: var(--tlp-silver-bright);
+    overflow-x: hidden;
+    letter-spacing: 0.01em;
+  }
+
+  h1,
+  h2,
+  h3,
+  h4 {
+    font-family: var(--tlp-font-display);
+  }
+}
+
+.font-display {
+  font-family: var(--tlp-font-display);
+}
+
+.font-sans-body {
+  font-family: var(--tlp-font-sans);
+}
+
+.font-mono-tech {
+  font-family: var(--tlp-font-mono);
+  font-variant-numeric: tabular-nums;
+}
+
+.text-balance {
+  text-wrap: balance;
+}
+
+/* Transparency checkerboard for transparent logo preview */
+.transparency-grid {
+  background-color: #0e1116;
+  background-image:
+    linear-gradient(45deg, #171b22 25%, transparent 25%),
+    linear-gradient(-45deg, #171b22 25%, transparent 25%),
+    linear-gradient(45deg, transparent 75%, #171b22 75%),
+    linear-gradient(-45deg, transparent 75%, #171b22 75%);
+  background-size: 20px 20px;
+  background-position:
+    0 0,
+    0 10px,
+    10px -10px,
+    -10px 0;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  html {
+    scroll-behavior: auto;
+  }
+
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+  }
+}
+
+.gameplay-touch-lock {
+  touch-action: none;
+  overscroll-behavior: none;
+  user-select: none;
+  -webkit-user-select: none;
+  -webkit-touch-callout: none;
+}
+
+.safe-top {
+  padding-top: max(0.75rem, env(safe-area-inset-top));
+}
+
+.safe-bottom {
+  padding-bottom: max(0.75rem, env(safe-area-inset-bottom));
+}
+
+.safe-x {
+  padding-left: max(1rem, env(safe-area-inset-left));
+  padding-right: max(1rem, env(safe-area-inset-right));
+}

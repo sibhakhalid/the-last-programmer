@@ -5,7 +5,7 @@ import {
   applyPlayerDamage,
   checkProjectileHitEnemy,
   checkProjectileHitTarget,
-  createInitialEnemies,
+  createCampaignEnemies,
   DODGE_COOLDOWN,
   DODGE_DURATION,
   DODGE_ENERGY_COST,
@@ -20,6 +20,7 @@ import {
   stepWeaponTimers,
 } from '../../combat/combatSimulation';
 import type { WorldActionCommand } from '../../combat/worldActionBridge';
+import type { CameraFocusState } from '../../config/cameraFocusConfig';
 import {
   getGroundHeightAt,
   PLAYER_SPAWN,
@@ -63,6 +64,7 @@ interface ThirdPersonControllerProps {
   controlSensitivity?: number;
   securityGateUnlocked?: boolean;
   conduitBridgeUnlocked?: boolean;
+  cameraFocus?: CameraFocusState | null;
   inputRef: RefObject<CrossDeviceInputState>;
   projectilesRef: RefObject<PulseProjectile[]>;
   targetsRef: RefObject<CalibrationTargetState[]>;
@@ -106,6 +108,14 @@ function shortestAngleDiff(from: number, to: number): number {
   return diff - Math.PI;
 }
 
+function getDamageBonusForChapters(completedChapters: number[]): number {
+  let bonus = 0;
+  if (completedChapters.includes(2)) bonus += 10;
+  if (completedChapters.includes(4)) bonus += 10;
+  if (completedChapters.includes(8)) bonus += 10;
+  return bonus;
+}
+
 export function ThirdPersonController({
   active,
   paused,
@@ -125,6 +135,7 @@ export function ThirdPersonController({
   controlSensitivity = 1.0,
   securityGateUnlocked = false,
   conduitBridgeUnlocked = false,
+  cameraFocus = null,
   inputRef,
   projectilesRef,
   targetsRef,
@@ -178,6 +189,7 @@ export function ThirdPersonController({
   const weaponRef = useRef<PlayerWeaponState>({
     ...DEFAULT_WEAPON_STATE,
     unlocked: weaponUnlocked,
+    damageBonus: getDamageBonusForChapters(completedChapters),
   });
   const healthRef = useRef<PlayerHealthState>({
     ...DEFAULT_HEALTH_STATE,
@@ -282,16 +294,21 @@ export function ThirdPersonController({
     p.atBoundary = false;
     p.energy = initialEnergy;
     const resetMaxHp = unlockedChapters.includes(2) ? 120 : DEFAULT_HEALTH_STATE.maxHealth;
-    weaponRef.current = { ...DEFAULT_WEAPON_STATE, unlocked: weaponUnlocked };
+    const resetHealth = Math.min(resetMaxHp, Math.max(1, initialHealth));
+    weaponRef.current = {
+      ...DEFAULT_WEAPON_STATE,
+      unlocked: weaponUnlocked,
+      damageBonus: getDamageBonusForChapters(completedChapters),
+    };
     healthRef.current = {
       ...DEFAULT_HEALTH_STATE,
       maxHealth: resetMaxHp,
-      health: Math.min(resetMaxHp, Math.max(1, initialHealth)),
+      health: resetHealth,
       isDefeated: initialHealth <= 0,
     };
     projectilesRef.current.length = 0;
     lootRef.current.length = 0;
-    enemiesRef.current = createInitialEnemies();
+    enemiesRef.current = createCampaignEnemies(completedChapters);
     enemiesDefeatedCountRef.current = 0;
     targetsHitCountRef.current = 0;
     muzzleFlashRef.current = 0;
@@ -306,6 +323,33 @@ export function ThirdPersonController({
     orbitRef.current.cursorOffsetPitch = 0;
     orbitRef.current.shoulderOffset = 0;
     camInitializedRef.current = false;
+
+    lastReportRef.current = {
+      anim: 'idle',
+      time: 0,
+      posX: initialPos[0],
+      posZ: initialPos[2],
+      yaw: initialYaw,
+      camYaw: 0,
+      energy: initialEnergy,
+      health: resetHealth,
+      aiming: false,
+    };
+    onStateChange?.({
+      animState: 'idle',
+      speed: 0,
+      grounded: true,
+      atBoundary: false,
+      posX: initialPos[0],
+      posZ: initialPos[2],
+      yaw: initialYaw,
+      cameraYaw: 0,
+      energy: initialEnergy,
+      health: resetHealth,
+      isAiming: false,
+      isDodging: false,
+    });
+
     const initAmbush = getActiveAmbushInfo(enemiesRef.current, unlockedChapters);
     cachedLockedChaptersRef.current = initAmbush.combatLockedChapters;
     onCombatStateChange?.({
@@ -429,7 +473,57 @@ export function ThirdPersonController({
     };
     projectilesRef.current.length = 0;
     camInitializedRef.current = false;
-  }, [respawnSignal, weaponUnlocked, unlockedChapters, projectilesRef]);
+
+    lastReportRef.current = {
+      anim: 'idle',
+      time: 0,
+      posX: PLAYER_SPAWN[0],
+      posZ: PLAYER_SPAWN[2],
+      yaw: Math.PI,
+      camYaw: orbitRef.current.yaw,
+      energy: 100,
+      health: respawnMaxHp,
+      aiming: false,
+    };
+    onStateChange?.({
+      animState: 'idle',
+      speed: 0,
+      grounded: true,
+      atBoundary: false,
+      posX: PLAYER_SPAWN[0],
+      posZ: PLAYER_SPAWN[2],
+      yaw: Math.PI,
+      cameraYaw: orbitRef.current.yaw,
+      energy: 100,
+      health: respawnMaxHp,
+      isAiming: false,
+      isDodging: false,
+    });
+
+    const respawnAmbush = getActiveAmbushInfo(enemiesRef.current, unlockedChapters);
+    cachedLockedChaptersRef.current = respawnAmbush.combatLockedChapters;
+    onCombatStateChange?.({
+      weapon: { ...weaponRef.current },
+      health: { ...healthRef.current },
+      lastHitMarkerAt: lastHitMarkerAtRef.current,
+      targetsHitCount: targetsHitCountRef.current,
+      enemiesDefeatedCount: enemiesDefeatedCountRef.current,
+      activeEnemyCount: enemiesRef.current.filter(
+        (e) => !e.defeated && !e.friendly && unlockedChapters.includes(e.chapterId),
+      ).length,
+      activeAmbushChapterId: respawnAmbush.activeAmbushChapterId,
+      activeAmbushEnemyCount: respawnAmbush.activeAmbushEnemyCount,
+      combatLockedChapters: cachedLockedChaptersRef.current,
+    });
+  }, [
+    respawnSignal,
+    weaponUnlocked,
+    unlockedChapters,
+    projectilesRef,
+    enemiesRef,
+    onStateChange,
+    onCombatStateChange,
+  ]);
 
   // Apply consumable energy boost
   useEffect(() => {
@@ -458,6 +552,78 @@ export function ThirdPersonController({
     const nowMs = Date.now();
 
     if (active && !paused && !healthRef.current.isDefeated) {
+      if (cameraFocus) {
+        p.velXZ.set(0, 0);
+        p.shootTimer = 0;
+        p.interactTimer = 0;
+        if (animStateRef.current !== 'idle') {
+          animStateRef.current = 'idle';
+          setAnimState('idle');
+        }
+        speedRatioRef.current = 0;
+
+        const t = state.clock.elapsedTime;
+        const swayX = cameraFocus.phase === 'reaction' ? Math.sin(t * 0.95) * 0.35 : 0;
+        const swayY = cameraFocus.phase === 'reaction' ? Math.cos(t * 0.8) * 0.14 : 0;
+
+        _camGoal.set(
+          cameraFocus.cameraPos[0] + swayX,
+          cameraFocus.cameraPos[1] + swayY,
+          cameraFocus.cameraPos[2],
+        );
+        _lookTarget.set(
+          cameraFocus.focusPos[0],
+          cameraFocus.focusPos[1],
+          cameraFocus.focusPos[2],
+        );
+
+        const cam = state.camera;
+        const posLambda = cameraFocus.phase === 'intro' ? 6.4 : 5.4;
+        const lookLambda = 7.6;
+        if (!camInitializedRef.current) {
+          cam.position.copy(_camGoal);
+          smoothedLookRef.current.copy(_lookTarget);
+          camInitializedRef.current = true;
+        } else {
+          cam.position.x = THREE.MathUtils.damp(cam.position.x, _camGoal.x, posLambda, dt);
+          cam.position.y = THREE.MathUtils.damp(cam.position.y, _camGoal.y, posLambda, dt);
+          cam.position.z = THREE.MathUtils.damp(cam.position.z, _camGoal.z, posLambda, dt);
+
+          smoothedLookRef.current.x = THREE.MathUtils.damp(
+            smoothedLookRef.current.x,
+            _lookTarget.x,
+            lookLambda,
+            dt,
+          );
+          smoothedLookRef.current.y = THREE.MathUtils.damp(
+            smoothedLookRef.current.y,
+            _lookTarget.y,
+            lookLambda,
+            dt,
+          );
+          smoothedLookRef.current.z = THREE.MathUtils.damp(
+            smoothedLookRef.current.z,
+            _lookTarget.z,
+            lookLambda,
+            dt,
+          );
+        }
+        cam.lookAt(smoothedLookRef.current);
+
+        if (cam instanceof THREE.PerspectiveCamera) {
+          if (Math.abs(cam.fov - cameraFocus.fov) > 0.05) {
+            cam.fov = THREE.MathUtils.damp(cam.fov, cameraFocus.fov, 6.5, dt);
+            cam.updateProjectionMatrix();
+          }
+        }
+
+        if (playerGroupRef.current) {
+          playerGroupRef.current.position.copy(p.pos);
+          playerGroupRef.current.rotation.y = p.yaw;
+        }
+        return;
+      }
+
       const input = inputRef.current;
       const orbit = orbitRef.current;
       const canCombat = weaponRef.current.unlocked;
@@ -629,7 +795,7 @@ export function ThirdPersonController({
 
       const touchMag = Math.hypot(input.touchMoveX, input.touchMoveY);
       const wantsSprint =
-        (input.kbdSprint || input.touchSprint || touchMag > 0.9) && !effectiveAiming;
+        (input.kbdSprint || input.touchSprint || touchMag > 0.78) && !effectiveAiming;
       const canSprint = p.energy > 3.5;
       const isRunning = wantsSprint && canSprint && _desiredMove.lengthSq() > 0.01;
 

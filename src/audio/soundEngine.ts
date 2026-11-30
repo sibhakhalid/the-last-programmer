@@ -134,6 +134,16 @@ class SoundEngine {
     });
   }
 
+  public playWorldReaction() {
+    this.playTone(130.81, 261.63, 0.48, 'sine', 0.85);
+    const notes = [523.25, 659.25, 783.99, 1046.5];
+    notes.forEach((freq, idx) => {
+      window.setTimeout(() => {
+        this.playTone(freq, freq * 1.03, 0.3, 'triangle', 0.65);
+      }, 65 + idx * 85);
+    });
+  }
+
   public playError() {
     this.playTone(220, 155, 0.16, 'sawtooth', 0.65);
   }

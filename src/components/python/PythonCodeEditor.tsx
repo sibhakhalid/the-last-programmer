@@ -231,10 +231,8 @@ export function PythonCodeEditor({
           <button
             key={sym}
             type="button"
-            onPointerDown={(e) => {
-              e.preventDefault();
-              insertToken(sym);
-            }}
+            onMouseDown={(e) => e.preventDefault()}
+            onClick={() => insertToken(sym)}
             className="min-h-[40px] min-w-[40px] shrink-0 touch-manipulation rounded-lg border border-white/10 bg-[#151C2B] px-2.5 font-mono-tech text-xs text-[#E2E8F0] transition-colors active:bg-[#EA7338] active:text-[#07080A] hover:border-[#EA7338]/70 hover:bg-[#1B2436]"
           >
             {sym}

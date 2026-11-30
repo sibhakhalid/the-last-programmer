@@ -11,8 +11,9 @@ import {
 import { Canvas, useFrame, useThree } from '@react-three/fiber';
 import * as THREE from 'three';
 import { RoomEnvironment } from 'three/examples/jsm/environments/RoomEnvironment.js';
-import { createInitialEnemies, createInitialTargets } from '../../combat/combatSimulation';
+import { createCampaignEnemies, createInitialTargets } from '../../combat/combatSimulation';
 import type { WorldActionCommand } from '../../combat/worldActionBridge';
+import type { CameraFocusState, WorldImpactSignal } from '../../config/cameraFocusConfig';
 import { ATMOSPHERE_CONFIGS, CAMERA_PRESETS } from '../../config/worldConfig';
 import type {
   CalibrationTargetState,
@@ -40,6 +41,7 @@ import { createWorldTextures } from './proceduralTextures';
 import { SkyAndAtmosphere } from './SkyAndAtmosphere';
 import { StoryWorldEntities3D } from './StoryWorldEntities3D';
 import { WorldCameraRig } from './WorldCameraRig';
+import { WorldImpactEffect3D } from './WorldImpactEffect3D';
 
 interface WorldSceneCanvasProps {
   interactive: boolean;
@@ -65,6 +67,8 @@ interface WorldSceneCanvasProps {
   energyBoostSignal?: { seq: number; amount: number };
   healthBoostSignal?: { seq: number; amount: number; maxHealthBonus?: number };
   worldActionSignal?: { seq: number; command: WorldActionCommand | null };
+  cameraFocus?: CameraFocusState | null;
+  impactEffectSignal?: WorldImpactSignal | null;
   cameraSensitivity: number;
   controlSensitivity: number;
   inputRef: RefObject<CrossDeviceInputState>;
@@ -169,6 +173,8 @@ function SectorSceneContent({
   energyBoostSignal,
   healthBoostSignal,
   worldActionSignal,
+  cameraFocus,
+  impactEffectSignal,
   cameraSensitivity,
   controlSensitivity,
   inputRef,
@@ -212,6 +218,8 @@ function SectorSceneContent({
   energyBoostSignal?: { seq: number; amount: number };
   healthBoostSignal?: { seq: number; amount: number; maxHealthBonus?: number };
   worldActionSignal?: { seq: number; command: WorldActionCommand | null };
+  cameraFocus?: CameraFocusState | null;
+  impactEffectSignal?: WorldImpactSignal | null;
   cameraSensitivity: number;
   controlSensitivity: number;
   inputRef: RefObject<CrossDeviceInputState>;
@@ -240,7 +248,7 @@ function SectorSceneContent({
   const atmosphere = ATMOSPHERE_CONFIGS[atmosphereMode];
   const projectilesRef = useRef<PulseProjectile[]>([]);
   const targetsRef = useRef<CalibrationTargetState[]>(createInitialTargets());
-  const enemiesRef = useRef<EnemyUnitState[]>(createInitialEnemies());
+  const enemiesRef = useRef<EnemyUnitState[]>(createCampaignEnemies(completedChapters));
   const lootRef = useRef<LootDropState[]>([]);
 
   const textures = useMemo(() => {
@@ -308,6 +316,7 @@ function SectorSceneContent({
         energyBoostSignal={energyBoostSignal}
         healthBoostSignal={healthBoostSignal}
         worldActionSignal={worldActionSignal}
+        cameraFocus={cameraFocus}
         cameraSensitivity={cameraSensitivity}
         controlSensitivity={controlSensitivity}
         securityGateUnlocked={securityGateUnlocked}
@@ -363,6 +372,7 @@ function SectorSceneContent({
         onInteractClue={onInteractClue}
         onInteractNpc={onInteractNpc}
       />
+      <WorldImpactEffect3D signal={impactEffectSignal ?? null} />
     </>
   );
 }
@@ -391,6 +401,8 @@ export const WorldSceneCanvas = memo(function WorldSceneCanvas({
   energyBoostSignal,
   healthBoostSignal,
   worldActionSignal,
+  cameraFocus,
+  impactEffectSignal,
   cameraSensitivity,
   controlSensitivity,
   inputRef,
@@ -504,6 +516,8 @@ export const WorldSceneCanvas = memo(function WorldSceneCanvas({
             energyBoostSignal={energyBoostSignal}
             healthBoostSignal={healthBoostSignal}
             worldActionSignal={worldActionSignal}
+            cameraFocus={cameraFocus}
+            impactEffectSignal={impactEffectSignal}
             cameraSensitivity={cameraSensitivity}
             controlSensitivity={controlSensitivity}
             inputRef={inputRef}

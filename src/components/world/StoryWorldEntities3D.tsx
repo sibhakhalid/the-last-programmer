@@ -616,8 +616,9 @@ export function StoryWorldEntities3D({
     }
   });
 
-  const markNativeConsumed = (e: ThreeEvent<MouseEvent>) => {
-    (e.nativeEvent as MouseEvent & { __tlpConsumed?: boolean }).__tlpConsumed = true;
+  const markNativeConsumed = (e: ThreeEvent<PointerEvent | MouseEvent>) => {
+    (e.nativeEvent as (PointerEvent | MouseEvent) & { __tlpConsumed?: boolean }).__tlpConsumed =
+      true;
   };
 
   const handleStructureClick = (chapterId: number, e: ThreeEvent<MouseEvent>) => {
@@ -744,7 +745,7 @@ export function StoryWorldEntities3D({
 
       {/* Central Core Spire Orbital Restoration Beam (Zone 10 Completed) */}
       {coreRestored && (
-        <mesh ref={coreBeamRef} position={[24, 20, -20]} material={mats.beamMat}>
+        <mesh ref={coreBeamRef} position={[29, 20, -17.5]} material={mats.beamMat}>
           <cylinderGeometry args={[0.45, 1.2, 40, 16, 1, true]} />
         </mesh>
       )}
@@ -763,6 +764,7 @@ export function StoryWorldEntities3D({
             {chapter.id !== 5 && isUnlocked ? (
               <group
                 position={chapter.npc.position}
+                onPointerDown={markNativeConsumed}
                 onClick={(e) => {
                   e.stopPropagation();
                   markNativeConsumed(e);
@@ -777,6 +779,7 @@ export function StoryWorldEntities3D({
             {!clueCollected && isUnlocked && (
               <group
                 position={chapter.clue.position}
+                onPointerDown={markNativeConsumed}
                 onClick={(e) => {
                   e.stopPropagation();
                   markNativeConsumed(e);
@@ -801,6 +804,7 @@ export function StoryWorldEntities3D({
             {/* Unique Architectural World Structure */}
             <group
               position={chapter.terminal.position}
+              onPointerDown={markNativeConsumed}
               onClick={(e) => handleStructureClick(chapter.id, e)}
               onPointerOver={(e) => {
                 if (!isUnlocked) return;

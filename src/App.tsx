@@ -21,6 +21,12 @@ import {
   resolveWorldAction,
   type WorldActionCommand,
 } from './combat/worldActionBridge';
+import {
+  buildChapterCameraFocus,
+  type CameraFocusState,
+  getChapterImpactPosition,
+  type WorldImpactSignal,
+} from './config/cameraFocusConfig';
 import { evaluateNewAchievements, getLevelFromXp } from './config/progressionConfig';
 import { getLessonById } from './config/pythonCurriculum';
 import {
@@ -173,6 +179,8 @@ export default function App() {
     seq: number;
     command: WorldActionCommand | null;
   }>({ seq: 0, command: null });
+  const [cameraFocus, setCameraFocus] = useState<CameraFocusState | null>(null);
+  const [impactEffectSignal, setImpactEffectSignal] = useState<WorldImpactSignal | null>(null);
   const [combatState, setCombatState] = useState<CombatSnapshot>(() => {
     const startUnlocked =
       initialLoad.save.unlockedChapters.includes(2) ||
@@ -213,6 +221,21 @@ export default function App() {
 
   const latestPlayerRef = useRef<PlayerStateSnapshot>(INITIAL_PLAYER_STATE);
   const lastShieldNoticeAtRef = useRef(0);
+  const focusSeqRef = useRef(1);
+  const impactSeqRef = useRef(1);
+  const introPanTimerRef = useRef<number | null>(null);
+  const reactionTimerRef = useRef<number | null>(null);
+  const pendingIntroLaunchRef = useRef<{
+    chapterId: number;
+    lessonId: string;
+    missionLabel: string;
+  } | null>(null);
+  const pendingReactionRef = useRef<{
+    chapterId: number;
+    campaignFinished: boolean;
+  } | null>(null);
+  const activeReactionFinishRef = useRef(false);
+
   const t = TRANSLATIONS[settings.language];
   const isExploring = !isLoading && screenMode === 'explore';
   const weaponUnlocked =
@@ -231,6 +254,20 @@ export default function App() {
     combatState.health.isDefeated ||
     activeDialogue !== null ||
     pythonModal.open;
+  const controlsPaused = simulationPaused || cameraFocus !== null;
+
+  const clearCameraFocusTimers = useCallback(() => {
+    if (introPanTimerRef.current !== null) {
+      window.clearTimeout(introPanTimerRef.current);
+      introPanTimerRef.current = null;
+    }
+    if (reactionTimerRef.current !== null) {
+      window.clearTimeout(reactionTimerRef.current);
+      reactionTimerRef.current = null;
+    }
+  }, []);
+
+  useEffect(() => clearCameraFocusTimers, [clearCameraFocusTimers]);
 
   // Sync audio volumes & persist settings
   useEffect(() => {
@@ -286,14 +323,74 @@ export default function App() {
     [pushNotification],
   );
 
-  // Escape handler closes top-most modal first, then toggles pause
+  const handleSkipCameraFocus = useCallback(() => {
+    if (!cameraFocus) return;
+    clearCameraFocusTimers();
+    if (cameraFocus.phase === 'intro' && pendingIntroLaunchRef.current) {
+      const pending = pendingIntroLaunchRef.current;
+      pendingIntroLaunchRef.current = null;
+      setPythonModal((prev) => ({
+        open: true,
+        lessonId: pending.lessonId,
+        missionLabel: pending.missionLabel,
+        chapterId: pending.chapterId,
+        retryNonce: prev.retryNonce + 1,
+      }));
+      return;
+    }
+    setCameraFocus(null);
+    if (activeReactionFinishRef.current) {
+      activeReactionFinishRef.current = false;
+      setMissionCompleteOpen(true);
+    }
+  }, [cameraFocus, clearCameraFocusTimers]);
+
+  const handleClosePythonModal = useCallback(() => {
+    setPythonModal((prev) => ({ ...prev, open: false }));
+    const reaction = pendingReactionRef.current;
+    if (!reaction) {
+      setCameraFocus(null);
+      return;
+    }
+    pendingReactionRef.current = null;
+    clearCameraFocusTimers();
+    activeReactionFinishRef.current = reaction.campaignFinished;
+
+    setImpactEffectSignal({
+      seq: impactSeqRef.current++,
+      chapterId: reaction.chapterId,
+      position: getChapterImpactPosition(reaction.chapterId),
+    });
+    setCameraFocus(
+      buildChapterCameraFocus(reaction.chapterId, 'reaction', focusSeqRef.current++),
+    );
+    soundEngine.playWorldReaction();
+
+    reactionTimerRef.current = window.setTimeout(
+      () => {
+        reactionTimerRef.current = null;
+        setCameraFocus(null);
+        if (activeReactionFinishRef.current) {
+          activeReactionFinishRef.current = false;
+          setMissionCompleteOpen(true);
+        }
+      },
+      reaction.campaignFinished ? 2900 : 2300,
+    );
+  }, [clearCameraFocusTimers]);
+
+  // Escape handler closes top-most modal first, skips active camera focus, then toggles pause
   const handleEscapePressed = useCallback(() => {
     if (missionFailed.open) {
       setMissionFailed((prev) => ({ ...prev, open: false }));
       return;
     }
     if (pythonModal.open) {
-      setPythonModal((prev) => ({ ...prev, open: false }));
+      handleClosePythonModal();
+      return;
+    }
+    if (cameraFocus) {
+      handleSkipCameraFocus();
       return;
     }
     if (activeDialogue) {
@@ -328,6 +425,9 @@ export default function App() {
   }, [
     missionFailed.open,
     pythonModal.open,
+    handleClosePythonModal,
+    cameraFocus,
+    handleSkipCameraFocus,
     activeDialogue,
     profileOpen,
     settingsOpen,
@@ -339,7 +439,7 @@ export default function App() {
 
   const crossInput = useCrossDeviceInput({
     active: isExploring,
-    paused: simulationPaused,
+    paused: controlsPaused,
     canLookCamera: controlMode === 'play',
     onTogglePause: handleEscapePressed,
   });
@@ -352,6 +452,9 @@ export default function App() {
       if (
         pythonModal.open ||
         missionFailed.open ||
+        missionCompleteOpen ||
+        combatState.health.isDefeated ||
+        cameraFocus !== null ||
         activeDialogue ||
         settingsOpen ||
         howToPlayOpen ||
@@ -376,6 +479,9 @@ export default function App() {
     isExploring,
     pythonModal.open,
     missionFailed.open,
+    missionCompleteOpen,
+    combatState.health.isDefeated,
+    cameraFocus,
     activeDialogue,
     settingsOpen,
     howToPlayOpen,
@@ -384,7 +490,7 @@ export default function App() {
 
   // Elapsed campaign clock & periodic autosave while playing
   useEffect(() => {
-    if (!isExploring || simulationPaused) return;
+    if (!isExploring || controlsPaused) return;
     const timer = window.setInterval(() => {
       const snap = latestPlayerRef.current;
       setSaveState((prev) => {
@@ -401,7 +507,7 @@ export default function App() {
       });
     }, 1500);
     return () => window.clearInterval(timer);
-  }, [isExploring, simulationPaused]);
+  }, [isExploring, controlsPaused]);
 
   const handlePlayerStateChange = useCallback((snapshot: PlayerStateSnapshot) => {
     latestPlayerRef.current = snapshot;
@@ -546,6 +652,13 @@ export default function App() {
   }, [commitSave, pushNotification]);
 
   const handleNewGame = useCallback(() => {
+    clearCameraFocusTimers();
+    pendingIntroLaunchRef.current = null;
+    pendingReactionRef.current = null;
+    activeReactionFinishRef.current = false;
+    setCameraFocus(null);
+    setImpactEffectSignal(null);
+
     const freshSave: SavedGameState = localSaveAdapter.saveGame({
       ...createInitialGameSave(),
       hasActiveSave: true,
@@ -580,15 +693,33 @@ export default function App() {
     setMissionLogOpen(false);
     setMissionCompleteOpen(false);
     setScreenMode('explore');
-  }, [saveState.atmosphereMode]);
+  }, [clearCameraFocusTimers, saveState.atmosphereMode]);
 
   const handleContinueGame = useCallback(() => {
     if (!saveState.hasActiveSave) return;
+    clearCameraFocusTimers();
+    pendingIntroLaunchRef.current = null;
+    pendingReactionRef.current = null;
+    activeReactionFinishRef.current = false;
+    setCameraFocus(null);
+    setImpactEffectSignal(null);
+
+    const nextHealth = saveState.health > 0 ? saveState.health : 100;
+    const syncedSnapshot: PlayerStateSnapshot = {
+      ...INITIAL_PLAYER_STATE,
+      posX: saveState.playerPos[0],
+      posZ: saveState.playerPos[2],
+      yaw: saveState.playerYaw,
+      energy: saveState.energy,
+      health: nextHealth,
+    };
+    latestPlayerRef.current = syncedSnapshot;
+    setPlayerState(syncedSnapshot);
     setWorldSpawn({
       pos: saveState.playerPos,
       yaw: saveState.playerYaw,
       energy: saveState.energy,
-      health: saveState.health > 0 ? saveState.health : 100,
+      health: nextHealth,
     });
     setPlayerResetSignal((n) => n + 1);
     setControlMode('play');
@@ -598,6 +729,7 @@ export default function App() {
     setMissionCompleteOpen(false);
     setScreenMode('explore');
   }, [
+    clearCameraFocusTimers,
     saveState.hasActiveSave,
     saveState.playerPos,
     saveState.playerYaw,
@@ -607,6 +739,13 @@ export default function App() {
 
   const handleDeployChapter = useCallback(
     (chapterId: number) => {
+      clearCameraFocusTimers();
+      pendingIntroLaunchRef.current = null;
+      pendingReactionRef.current = null;
+      activeReactionFinishRef.current = false;
+      setCameraFocus(null);
+      setImpactEffectSignal(null);
+
       const targetChapter = STORY_CHAPTERS.find((c) => c.id === chapterId) ?? STORY_CHAPTERS[0];
       const spawnNearNpc: [number, number, number] =
         chapterId === 1
@@ -616,29 +755,55 @@ export default function App() {
               targetChapter.npc.position[1],
               targetChapter.npc.position[2] + 3.2,
             ];
+      const deployMaxHp = saveState.unlockedChapters.includes(2) ? 120 : 100;
+      const safeHealth = Math.min(deployMaxHp, Math.max(1, saveState.health > 0 ? saveState.health : deployMaxHp));
+      const syncedSnapshot: PlayerStateSnapshot = {
+        ...INITIAL_PLAYER_STATE,
+        posX: spawnNearNpc[0],
+        posZ: spawnNearNpc[2],
+        yaw: Math.PI,
+        energy: saveState.energy,
+        health: safeHealth,
+      };
+      latestPlayerRef.current = syncedSnapshot;
+      setPlayerState(syncedSnapshot);
       commitSave((prev) => ({
         ...prev,
         hasActiveSave: true,
         currentChapter: chapterId,
         playerPos: spawnNearNpc,
         playerYaw: Math.PI,
+        health: safeHealth,
       }));
-      setWorldSpawn((prev) => ({
+      setWorldSpawn({
         pos: spawnNearNpc,
         yaw: Math.PI,
-        energy: prev.energy,
-        health: prev.health,
-      }));
+        energy: saveState.energy,
+        health: safeHealth,
+      });
       setPlayerResetSignal((n) => n + 1);
       setControlMode('play');
       setIsPaused(false);
       setMissionLogOpen(false);
       setScreenMode('explore');
     },
-    [commitSave],
+    [
+      clearCameraFocusTimers,
+      commitSave,
+      saveState.energy,
+      saveState.health,
+      saveState.unlockedChapters,
+    ],
   );
 
   const handleResetAllProgress = useCallback(() => {
+    clearCameraFocusTimers();
+    pendingIntroLaunchRef.current = null;
+    pendingReactionRef.current = null;
+    activeReactionFinishRef.current = false;
+    setCameraFocus(null);
+    setImpactEffectSignal(null);
+
     localSaveAdapter.clearGame();
     const fresh = createInitialGameSave();
     setSaveState(fresh);
@@ -671,9 +836,16 @@ export default function App() {
       'All local campaign data, XP, and badges erased.',
       'neutral',
     );
-  }, [pushNotification]);
+  }, [clearCameraFocusTimers, pushNotification]);
 
   const handleExitToMenu = useCallback(() => {
+    clearCameraFocusTimers();
+    pendingIntroLaunchRef.current = null;
+    pendingReactionRef.current = null;
+    activeReactionFinishRef.current = false;
+    setCameraFocus(null);
+    setImpactEffectSignal(null);
+
     const snap = latestPlayerRef.current;
     commitSave((prev) => ({
       ...prev,
@@ -693,7 +865,7 @@ export default function App() {
     setPythonModal((prev) => ({ ...prev, open: false }));
     setScreenMode('title');
     setTransitionTrigger((n) => n + 1);
-  }, [commitSave]);
+  }, [clearCameraFocusTimers, commitSave]);
 
   // Evaluate nearby interactable entity in 3D Sector 01
   let nearbyInteraction: NearbyInteractionInfo | null = null;
@@ -818,18 +990,51 @@ export default function App() {
       }
 
       soundEngine.playInteract();
+      clearCameraFocusTimers();
       setMissionFailed((prev) => ({ ...prev, open: false }));
+      setMissionLogOpen(false);
+      setInventoryOpen(false);
+      setActiveDialogue(null);
+      pendingReactionRef.current = null;
+      activeReactionFinishRef.current = false;
+
       const targetLessonId = getNextLessonForChapter(ch, saveState.completedPythonLevels);
-      setPythonModal((prev) => ({
-        open: true,
-        lessonId: targetLessonId,
-        missionLabel: `Zone ${chCode} · ${ch.terminal.label}`,
-        chapterId: ch.id,
-        retryNonce: prev.retryNonce + 1,
-      }));
+      const missionLabel = `Zone ${chCode} · ${ch.terminal.label}`;
+
+      if (controlMode === 'play') {
+        pendingIntroLaunchRef.current = {
+          chapterId: ch.id,
+          lessonId: targetLessonId,
+          missionLabel,
+        };
+        setCameraFocus(buildChapterCameraFocus(ch.id, 'intro', focusSeqRef.current++));
+        introPanTimerRef.current = window.setTimeout(() => {
+          introPanTimerRef.current = null;
+          const pending = pendingIntroLaunchRef.current;
+          pendingIntroLaunchRef.current = null;
+          if (!pending) return;
+          setPythonModal((prev) => ({
+            open: true,
+            lessonId: pending.lessonId,
+            missionLabel: pending.missionLabel,
+            chapterId: pending.chapterId,
+            retryNonce: prev.retryNonce + 1,
+          }));
+        }, 850);
+      } else {
+        setPythonModal((prev) => ({
+          open: true,
+          lessonId: targetLessonId,
+          missionLabel,
+          chapterId: ch.id,
+          retryNonce: prev.retryNonce + 1,
+        }));
+      }
     },
     [
+      clearCameraFocusTimers,
       combatState.combatLockedChapters,
+      controlMode,
       saveState.completedChapters,
       saveState.completedPythonLevels,
       saveState.unlockedChapters,
@@ -942,7 +1147,9 @@ export default function App() {
         speakerRole: ch.npc.role,
         lines: alreadyDone ? ch.npc.completedLines : ch.npc.greetingLines,
         chapterNumber: ch.id,
-        terminalLessonId: getNextLessonForChapter(ch, saveState.completedPythonLevels),
+        terminalLessonId: alreadyDone
+          ? undefined
+          : getNextLessonForChapter(ch, saveState.completedPythonLevels),
         terminalLabel: ch.terminal.label,
       });
     },
@@ -1033,7 +1240,9 @@ export default function App() {
             speakerRole: ch.npc.role,
             lines: alreadyDone ? ch.npc.completedLines : ch.npc.greetingLines,
             chapterNumber: ch.id,
-            terminalLessonId: getNextLessonForChapter(ch, saveState.completedPythonLevels),
+            terminalLessonId: alreadyDone
+              ? undefined
+              : getNextLessonForChapter(ch, saveState.completedPythonLevels),
             terminalLabel: ch.terminal.label,
           });
           return;
@@ -1250,19 +1459,22 @@ export default function App() {
       if (targetChapter && chapterCompletedNow) {
         const chCode = String(targetChapter.id).padStart(2, '0');
         const effect = resolvedCmd ? resolveWorldAction(resolvedCmd) : null;
+        pendingReactionRef.current = {
+          chapterId: targetChapter.id,
+          campaignFinished: triggeredCampaignFinish,
+        };
         pushNotification(
           effect ? effect.headline : `Zone ${chCode} Restored!`,
           `${effect ? effect.detail : targetChapter.worldReactionText} (+${targetChapter.xpReward + lessonXp} XP)`,
           'accent',
         );
-
-        if (triggeredCampaignFinish) {
-          window.setTimeout(() => {
-            setPythonModal((prev) => ({ ...prev, open: false }));
-            setMissionCompleteOpen(true);
-          }, 1600);
-        }
       } else if (resolvedCmd) {
+        if (targetChapter) {
+          pendingReactionRef.current = {
+            chapterId: targetChapter.id,
+            campaignFinished: false,
+          };
+        }
         const effect = resolveWorldAction(resolvedCmd);
         pushNotification(effect.headline, `${effect.detail} (+${lessonXp} XP)`, 'accent');
       } else {
@@ -1358,6 +1570,8 @@ export default function App() {
         energyBoostSignal={energyBoostSignal}
         healthBoostSignal={healthBoostSignal}
         worldActionSignal={worldActionSignal}
+        cameraFocus={cameraFocus}
+        impactEffectSignal={impactEffectSignal}
         cameraSensitivity={settings.cameraSensitivity}
         controlSensitivity={settings.controlSensitivity}
         inputRef={crossInput.inputRef}
@@ -1382,10 +1596,10 @@ export default function App() {
         <LoadingScreen onComplete={() => setIsLoading(false)} />
       ) : screenMode === 'explore' ? (
         <>
-          {crossInput.showTouchControls && controlMode === 'play' && !simulationPaused && (
+          {crossInput.showTouchControls && controlMode === 'play' && !controlsPaused && (
             <TouchControlsOverlay
               key={crossInput.viewport.isLandscape ? 'touch-land' : 'touch-port'}
-              canLookCamera={controlMode === 'play' && !simulationPaused}
+              canLookCamera={controlMode === 'play' && !controlsPaused}
               viewport={crossInput.viewport}
               weaponUnlocked={weaponUnlocked}
               needsReload={
@@ -1406,41 +1620,80 @@ export default function App() {
             />
           )}
 
-          <WorldHUD
-            t={t}
-            controlMode={controlMode}
-            playerState={playerState}
-            combatState={combatState}
-            health={combatState.health.health}
-            currentChapterId={saveState.currentChapter}
-            activeChapterTitle={activeChapter.title}
-            activeTerminalLabel={activeChapter.terminal.label}
-            activeLocationLabel={activeChapter.locationLabel}
-            activeTargetPos={activeTargetPos}
-            completedChapters={saveState.completedChapters}
-            completedPythonLevels={saveState.completedPythonLevels}
-            xp={saveState.xp}
-            collectedClueIds={saveState.collectedClueIds}
-            collectedBonusIds={saveState.collectedBonusIds}
-            nearbyInteraction={nearbyInteraction}
-            onTriggerNearbyInteract={crossInput.triggerInteract}
-            notifications={notifications}
-            isPointerLocked={crossInput.isPointerLocked}
-            onResetCameraOrSpawn={handleResetSpawnOrCamera}
-            onOpenInventory={() => {
-              setIsPaused(false);
-              setMissionLogOpen(false);
-              setInventoryOpen(true);
-            }}
-            onOpenMissionLog={() => {
-              setIsPaused(false);
-              setInventoryOpen(false);
-              setMissionLogOpen(true);
-            }}
-            onOpenPause={() => setIsPaused(true)}
-            showTouchControls={crossInput.showTouchControls}
-            viewport={crossInput.viewport}
-          />
+          {cameraFocus && !simulationPaused ? (
+            <div
+              data-hud-control="true"
+              className="pointer-events-auto fixed bottom-6 left-1/2 z-30 w-[min(92vw,520px)] -translate-x-1/2 border border-[#2C3544] bg-[#080B12]/92 px-4 py-3 shadow-2xl"
+            >
+              <div className="flex items-center justify-between gap-3">
+                <div className="min-w-0">
+                  <p
+                    className={`font-mono-tech text-[10px] tracking-[0.14em] uppercase ${
+                      cameraFocus.phase === 'reaction' ? 'text-[#5EEAD4]' : 'text-[#EA7338]'
+                    }`}
+                  >
+                    {cameraFocus.phase === 'reaction' ? 'World Impact Active' : 'Target Focus'}
+                  </p>
+                  <p className="mt-0.5 font-display text-sm font-bold text-[#F4F6F9] truncate">
+                    {cameraFocus.label}
+                  </p>
+                  <p className="mt-0.5 text-xs text-[#9CA5B4] line-clamp-2">
+                    {cameraFocus.subtitle}
+                  </p>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => {
+                    soundEngine.playUiClick();
+                    handleSkipCameraFocus();
+                  }}
+                  className={`min-h-[38px] shrink-0 px-3.5 py-1.5 text-xs font-bold transition-colors whitespace-nowrap ${
+                    cameraFocus.phase === 'reaction'
+                      ? 'bg-[#3BB2A8] text-[#070A0F] hover:bg-[#57CDC3]'
+                      : 'bg-[#D95D24] text-[#07080A] hover:bg-[#EA7338]'
+                  }`}
+                >
+                  {cameraFocus.phase === 'intro' ? 'Open Terminal' : 'Continue'}
+                </button>
+              </div>
+            </div>
+          ) : (
+            <WorldHUD
+              t={t}
+              controlMode={controlMode}
+              playerState={playerState}
+              combatState={combatState}
+              health={combatState.health.health}
+              currentChapterId={saveState.currentChapter}
+              activeChapterTitle={activeChapter.title}
+              activeTerminalLabel={activeChapter.terminal.label}
+              activeLocationLabel={activeChapter.locationLabel}
+              activeTargetPos={activeTargetPos}
+              completedChapters={saveState.completedChapters}
+              completedPythonLevels={saveState.completedPythonLevels}
+              xp={saveState.xp}
+              collectedClueIds={saveState.collectedClueIds}
+              collectedBonusIds={saveState.collectedBonusIds}
+              nearbyInteraction={nearbyInteraction}
+              onTriggerNearbyInteract={crossInput.triggerInteract}
+              notifications={notifications}
+              isPointerLocked={crossInput.isPointerLocked}
+              onResetCameraOrSpawn={handleResetSpawnOrCamera}
+              onOpenInventory={() => {
+                setIsPaused(false);
+                setMissionLogOpen(false);
+                setInventoryOpen(true);
+              }}
+              onOpenMissionLog={() => {
+                setIsPaused(false);
+                setInventoryOpen(false);
+                setMissionLogOpen(true);
+              }}
+              onOpenPause={() => setIsPaused(true)}
+              showTouchControls={crossInput.showTouchControls}
+              viewport={crossInput.viewport}
+            />
+          )}
 
           {activeDialogue && (
             <DialogueModal
@@ -1618,6 +1871,8 @@ export default function App() {
             onAttemptRecorded={handleAttemptRecorded}
             onLessonValidated={handlePythonLessonValidated}
             onMissionFailed={(lastError, failedLessonId) => {
+              pendingReactionRef.current = null;
+              setCameraFocus(null);
               setPythonModal((prev) => ({ ...prev, open: false }));
               setMissionFailed({
                 open: true,
@@ -1627,7 +1882,7 @@ export default function App() {
                 lastError,
               });
             }}
-            onClose={() => setPythonModal((prev) => ({ ...prev, open: false }))}
+            onClose={handleClosePythonModal}
           />
         </Suspense>
       )}

@@ -61,8 +61,8 @@ export const STATIC_BOX_COLLIDERS: AabbCollider[] = [
   { id: 'power-silo-north', minX: -22.5, maxX: -19.9, minZ: 2.5, maxZ: 5.1 },
   { id: 'power-silo-south', minX: -22.5, maxX: -19.9, minZ: 6.8, maxZ: 9.4 },
 
-  // Broken Comm Tower Anchor Bunker (Northeast Sector: 24, -20)
-  { id: 'comm-tower-base', minX: 21.1, maxX: 26.9, minZ: -22.9, maxZ: -17.1 },
+  // Broken Comm Tower Anchor Bunker (Northeast Sector Plaza: 29, -17.5)
+  { id: 'comm-tower-base', minX: 26.1, maxX: 31.9, minZ: -20.4, maxZ: -14.6 },
 
   // Overpass Pillars (North end: z = -34)
   { id: 'overpass-pillar-w', minX: -6.1, maxX: -4.3, minZ: -34.9, maxZ: -33.1 },
@@ -102,8 +102,8 @@ export const STATIC_CIRCLE_COLLIDERS: CircleCollider[] = [
   { id: 'tree-3', x: 9.0, z: -8.5, radius: 0.65 },
   { id: 'tree-4', x: -17.5, z: 9.2, radius: 0.7 },
   { id: 'tree-5', x: 17.8, z: 8.4, radius: 0.6 },
-  { id: 'tree-6', x: -19.0, z: -10.5, radius: 0.68 },
-  { id: 'tree-7', x: 19.5, z: -11.8, radius: 0.68 },
+  { id: 'tree-6', x: -19.2, z: -8.5, radius: 0.68 },
+  { id: 'tree-7', x: 21.2, z: -7.2, radius: 0.68 },
   { id: 'tree-8', x: 11.5, z: -25.0, radius: 0.75 },
   { id: 'tree-9', x: -11.5, z: -26.5, radius: 0.65 },
   { id: 'tree-10', x: 6.8, z: 26.5, radius: 0.65 },

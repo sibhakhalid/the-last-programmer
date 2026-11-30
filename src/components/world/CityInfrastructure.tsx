@@ -445,7 +445,7 @@ export function CityInfrastructure({
       <mesh geometry={cableGeometries.cable2} material={sharedMats.wireCable} />
 
       {/* 4. BROKEN COMMUNICATION TOWER */}
-      <group position={[24, 0.15, -20]}>
+      <group position={[29, 0.15, -17.5]}>
         <mesh position={[0, 0.9, 0]} material={sharedMats.padConcrete} castShadow receiveShadow>
           <boxGeometry args={[5.4, 1.8, 5.4]} />
         </mesh>

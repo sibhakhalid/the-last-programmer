@@ -1,4 +1,8 @@
-import { STATIC_BOX_COLLIDERS } from '../config/worldColliders';
+import {
+  getGroundHeightAt,
+  resolvePlayerCollisions,
+  STATIC_BOX_COLLIDERS,
+} from '../config/worldColliders';
 import type {
   CalibrationTargetState,
   EnemyUnitState,
@@ -374,11 +378,11 @@ export const CAMPAIGN_ENEMIES: Omit<
     name: 'Core Guardian MK-IX',
     kind: 'boss',
     chapterId: 10,
-    x: 20.5,
+    x: 29.0,
     y: 0.2,
-    z: -16.8,
-    homeX: 20.5,
-    homeZ: -16.8,
+    z: -8.5,
+    homeX: 29.0,
+    homeZ: -8.5,
     patrolRadius: 3.0,
     radius: 1.05,
     hp: 225,
@@ -390,7 +394,7 @@ export const CAMPAIGN_ENEMIES: Omit<
     projectileDamage: 13,
     friendly: false,
     shielded: false,
-    ambushRadius: 16.0,
+    ambushRadius: 15.5,
     xpReward: 240,
   },
 ];
@@ -403,17 +407,29 @@ export function createInitialTargets(): CalibrationTargetState[] {
   }));
 }
 
+export function createCampaignEnemies(completedChapters: number[]): EnemyUnitState[] {
+  const completedSet = new Set(completedChapters);
+  return CAMPAIGN_ENEMIES.map((e, idx) => {
+    const chapterDone = completedSet.has(e.chapterId);
+    const isFriendlyTurret = chapterDone && e.kind === 'turret' && e.chapterId === 3;
+    return {
+      ...e,
+      patrolAngle: idx * 1.1,
+      yaw: 0,
+      fireCooldown: 0.9 + idx * 0.2,
+      ambushTriggered: chapterDone,
+      spawnProgress: chapterDone ? 1 : 0,
+      lastHitAt: 0,
+      friendly: isFriendlyTurret ? true : e.friendly,
+      shielded: chapterDone ? false : e.shielded,
+      hp: chapterDone && !isFriendlyTurret ? 0 : e.hp,
+      defeated: chapterDone && !isFriendlyTurret,
+    };
+  });
+}
+
 export function createInitialEnemies(): EnemyUnitState[] {
-  return CAMPAIGN_ENEMIES.map((e, idx) => ({
-    ...e,
-    patrolAngle: idx * 1.1,
-    yaw: 0,
-    fireCooldown: 0.9 + idx * 0.2,
-    ambushTriggered: false,
-    spawnProgress: 0,
-    lastHitAt: 0,
-    defeated: false,
-  }));
+  return createCampaignEnemies([]);
 }
 
 export function getActiveAmbushInfo(
@@ -752,8 +768,17 @@ export function stepEnemyAI(
       enemy.yaw = Math.atan2(dx, dz);
       if (enemy.speed > 0 && dist > 4.2) {
         const moveStep = enemy.speed * dt;
-        enemy.x += (dx / dist) * moveStep;
-        enemy.z += (dz / dist) * moveStep;
+        const candX = enemy.x + (dx / dist) * moveStep;
+        const candZ = enemy.z + (dz / dist) * moveStep;
+        if (enemy.kind !== 'drone') {
+          const resolved = resolvePlayerCollisions(candX, candZ, enemy.radius, true, false);
+          enemy.x = resolved.x;
+          enemy.z = resolved.z;
+          enemy.y = getGroundHeightAt(enemy.x, enemy.z);
+        } else {
+          enemy.x = candX;
+          enemy.z = candZ;
+        }
       }
 
       if (enemy.spawnProgress >= 0.85) {
@@ -789,8 +814,17 @@ export function stepEnemyAI(
       if (pdist > 0.05) {
         enemy.yaw = Math.atan2(pdx, pdz);
         const step = Math.min(pdist, enemy.speed * 0.65 * dt);
-        enemy.x += (pdx / pdist) * step;
-        enemy.z += (pdz / pdist) * step;
+        const candX = enemy.x + (pdx / pdist) * step;
+        const candZ = enemy.z + (pdz / pdist) * step;
+        if (enemy.kind !== 'drone') {
+          const resolved = resolvePlayerCollisions(candX, candZ, enemy.radius, true, false);
+          enemy.x = resolved.x;
+          enemy.z = resolved.z;
+          enemy.y = getGroundHeightAt(enemy.x, enemy.z);
+        } else {
+          enemy.x = candX;
+          enemy.z = candZ;
+        }
       }
     }
   }

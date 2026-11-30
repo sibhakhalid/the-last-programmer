@@ -60,7 +60,16 @@ export function PythonTerminalModal({
   const [result, setResult] = useState<PythonRunResult | null>(null);
   const [failedAttempts, setFailedAttempts] = useState(0);
   const [mobilePane, setMobilePane] = useState<'guide' | 'editor'>('editor');
+  const celebrationCardRef = useRef<HTMLDivElement>(null);
   const runtimeState = useSyncExternalStore(pyodideService.subscribe, pyodideService.getState);
+
+  useEffect(() => {
+    if (!result?.validated) return;
+    const rafId = window.requestAnimationFrame(() => {
+      celebrationCardRef.current?.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+    });
+    return () => window.cancelAnimationFrame(rafId);
+  }, [result?.validated]);
 
   const handleCodeChange = useCallback((next: string) => {
     codeRef.current = next;
@@ -387,7 +396,20 @@ export function PythonTerminalModal({
               sector_override.py · {lesson.conceptTag}
             </span>
 
-            <div className="flex items-center gap-2">
+            <div className="flex flex-wrap items-center gap-2">
+              {result?.validated && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    soundEngine.playUiClick();
+                    onClose();
+                  }}
+                  className="min-h-[40px] inline-flex items-center gap-1.5 rounded-lg bg-[#3BB2A8] px-3.5 py-1.5 text-xs font-bold text-[#070A0F] transition-colors hover:bg-[#57CDC3] whitespace-nowrap"
+                >
+                  Watch World React
+                </button>
+              )}
+
               <button
                 type="button"
                 onClick={handleReset}
@@ -490,7 +512,10 @@ export function PythonTerminalModal({
 
                 {/* Celebratory World Reaction Showcase */}
                 {result.validated && (
-                  <div className="rounded-xl border border-[#3BB2A8]/55 bg-[#0D2120] p-4">
+                  <div
+                    ref={celebrationCardRef}
+                    className="rounded-xl border border-[#3BB2A8]/55 bg-[#0D2120] p-4"
+                  >
                     <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
                       <div className="flex items-start gap-3">
                         <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-[#3BB2A8]/20 text-[#5EEAD4]">

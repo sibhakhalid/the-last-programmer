@@ -7,6 +7,9 @@ import type { GraphicsQuality } from '../../types/game';
 interface CityInfrastructureProps {
   streetLightIntensity: number;
   graphicsQuality: GraphicsQuality;
+  powerRestored?: boolean;
+  eastGridRestored?: boolean;
+  coreRestored?: boolean;
 }
 
 interface VehiclePlacement {
@@ -71,10 +74,14 @@ function buildRoverProfile(isVan: boolean): THREE.Shape {
 export function CityInfrastructure({
   streetLightIntensity,
   graphicsQuality,
+  powerRestored = false,
+  eastGridRestored = false,
+  coreRestored = false,
 }: CityInfrastructureProps) {
   const towerBeaconRef = useRef<THREE.MeshStandardMaterial>(null);
   const powerConduitRef = useRef<THREE.MeshStandardMaterial>(null);
   const flickerLightRef = useRef<THREE.PointLight>(null);
+  const spireMastRef = useRef<THREE.Group>(null);
 
   const vehicleGeos = useMemo(() => {
     const extrudeOpts: THREE.ExtrudeGeometryOptions = {
@@ -218,17 +225,45 @@ export function CityInfrastructure({
     };
   }, [vehicleGeos, cableGeometries, sharedMats, vehicleBodyMats]);
 
-  useFrame((state) => {
+  useFrame((state, delta) => {
     const t = state.clock.elapsedTime;
+    const dt = Math.min(delta, 0.05);
     if (towerBeaconRef.current) {
-      towerBeaconRef.current.emissiveIntensity = 1.2 + Math.max(0, Math.sin(t * 2.6)) * 2.4;
+      towerBeaconRef.current.emissiveIntensity =
+        (coreRestored ? 2.4 : 1.2) + Math.max(0, Math.sin(t * 2.6)) * 2.4;
+      towerBeaconRef.current.color.set(coreRestored ? '#4FD3C8' : '#D95D24');
+      towerBeaconRef.current.emissive.set(coreRestored ? '#3BB2A8' : '#EA6D32');
     }
     if (powerConduitRef.current) {
-      powerConduitRef.current.emissiveIntensity = 1.3 + Math.sin(t * 3.1) * 0.35;
+      powerConduitRef.current.emissiveIntensity =
+        (powerRestored ? 2.2 : 1.1) + Math.sin(t * 3.1) * 0.35;
+      powerConduitRef.current.color.set(powerRestored ? '#4FD3C8' : '#D95D24');
+      powerConduitRef.current.emissive.set(powerRestored ? '#3BB2A8' : '#EA6D32');
     }
     if (flickerLightRef.current) {
-      const flicker = Math.sin(t * 17.0) * Math.sin(t * 4.3) > 0.72 ? 0.35 : 1.0;
+      const flicker =
+        !powerRestored && Math.sin(t * 17.0) * Math.sin(t * 4.3) > 0.72 ? 0.35 : 1.0;
       flickerLightRef.current.intensity = streetLightIntensity * flicker;
+    }
+    if (spireMastRef.current) {
+      spireMastRef.current.rotation.x = THREE.MathUtils.damp(
+        spireMastRef.current.rotation.x,
+        coreRestored ? 0 : 0.18,
+        3.5,
+        dt,
+      );
+      spireMastRef.current.rotation.y = THREE.MathUtils.damp(
+        spireMastRef.current.rotation.y,
+        coreRestored ? 0 : 0.22,
+        3.5,
+        dt,
+      );
+      spireMastRef.current.rotation.z = THREE.MathUtils.damp(
+        spireMastRef.current.rotation.z,
+        coreRestored ? 0 : -0.44,
+        3.5,
+        dt,
+      );
     }
   });
 
@@ -254,7 +289,7 @@ export function CityInfrastructure({
           </mesh>
 
           {/* Roof Rack */}
-          <mesh position={[0, 1.54, 0.25]} material={sharedMats.rustAccent} castShadow>
+          <mesh position={[0, 1.54, 0.25]} material={sharedMats.rustAccent}>
             <boxGeometry args={[1.38, 0.1, 1.75]} />
           </mesh>
 
@@ -270,7 +305,6 @@ export function CityInfrastructure({
               position={wheelPos as [number, number, number]}
               rotation={[0, 0, Math.PI / 2]}
               material={sharedMats.tireRubber}
-              castShadow
             >
               <cylinderGeometry args={[0.38, 0.38, 0.28, 12]} />
             </mesh>
@@ -287,47 +321,50 @@ export function CityInfrastructure({
       ))}
 
       {/* 2. CANTILEVERED FUTURISTIC STREETLIGHTS */}
-      {STREETLIGHTS.map((lamp, idx) => (
-        <group
-          key={`lamp-${idx}`}
-          position={lamp.pos}
-          rotation={[lamp.bent ? 0.24 : 0, lamp.rotY, lamp.bent ? -0.18 : 0]}
-        >
-          <mesh position={[0, 0.3, 0]} material={sharedMats.padConcrete} castShadow>
-            <cylinderGeometry args={[0.24, 0.32, 0.6, 8]} />
-          </mesh>
-          <mesh position={[0, 3.1, 0]} material={sharedMats.weatheredSteel} castShadow>
-            <cylinderGeometry args={[0.09, 0.13, 5.4, 8]} />
-          </mesh>
-          <mesh
-            position={[0.75, 5.65, 0]}
-            rotation={[0, 0, -0.14]}
-            material={sharedMats.weatheredSteel}
-            castShadow
+      {STREETLIGHTS.map((lamp, idx) => {
+        const isLit = lamp.lit || (idx <= 4 ? powerRestored : eastGridRestored);
+        return (
+          <group
+            key={`lamp-${idx}`}
+            position={lamp.pos}
+            rotation={[lamp.bent ? 0.24 : 0, lamp.rotY, lamp.bent ? -0.18 : 0]}
           >
-            <boxGeometry args={[1.65, 0.12, 0.16]} />
-          </mesh>
-          <mesh position={[1.45, 5.5, 0]} material={sharedMats.darkMetal}>
-            <boxGeometry args={[0.56, 0.16, 0.28]} />
-          </mesh>
-          <mesh
-            position={[1.45, 5.4, 0]}
-            material={lamp.lit ? sharedMats.warmLamp : sharedMats.deadLamp}
-          >
-            <boxGeometry args={[0.42, 0.06, 0.2]} />
-          </mesh>
-          {lamp.lit && lamp.hasPointLight && graphicsQuality !== 'low' && (
-            <pointLight
-              ref={idx === 0 ? flickerLightRef : undefined}
-              position={[1.45, 4.9, 0]}
-              color="#FF944D"
-              intensity={streetLightIntensity}
-              distance={16}
-              decay={2}
-            />
-          )}
-        </group>
-      ))}
+            <mesh position={[0, 0.3, 0]} material={sharedMats.padConcrete} castShadow>
+              <cylinderGeometry args={[0.24, 0.32, 0.6, 8]} />
+            </mesh>
+            <mesh position={[0, 3.1, 0]} material={sharedMats.weatheredSteel} castShadow>
+              <cylinderGeometry args={[0.09, 0.13, 5.4, 8]} />
+            </mesh>
+            <mesh
+              position={[0.75, 5.65, 0]}
+              rotation={[0, 0, -0.14]}
+              material={sharedMats.weatheredSteel}
+              castShadow
+            >
+              <boxGeometry args={[1.65, 0.12, 0.16]} />
+            </mesh>
+            <mesh position={[1.45, 5.5, 0]} material={sharedMats.darkMetal}>
+              <boxGeometry args={[0.56, 0.16, 0.28]} />
+            </mesh>
+            <mesh
+              position={[1.45, 5.4, 0]}
+              material={isLit ? sharedMats.warmLamp : sharedMats.deadLamp}
+            >
+              <boxGeometry args={[0.42, 0.06, 0.2]} />
+            </mesh>
+            {isLit && lamp.hasPointLight && graphicsQuality === 'high' && (
+              <pointLight
+                ref={idx === 0 ? flickerLightRef : undefined}
+                position={[1.45, 4.9, 0]}
+                color="#FF944D"
+                intensity={streetLightIntensity}
+                distance={16}
+                decay={2}
+              />
+            )}
+          </group>
+        );
+      })}
 
       {/* 3. ABANDONED POWER STATION */}
       <group position={[-24, 0.15, 6]}>
@@ -444,7 +481,7 @@ export function CityInfrastructure({
           );
         })}
 
-        <group position={[0.45, 13.0, -0.25]} rotation={[0.18, 0.22, -0.44]}>
+        <group ref={spireMastRef} position={[0.45, 13.0, -0.25]} rotation={[0.18, 0.22, -0.44]}>
           <mesh position={[0, 4.4, 0]} material={sharedMats.weatheredSteel} castShadow>
             <cylinderGeometry args={[0.12, 0.34, 9.2, 8]} />
           </mesh>
@@ -476,9 +513,9 @@ export function CityInfrastructure({
           </mesh>
           <pointLight
             position={[0, 9.1, 0]}
-            color="#EA6D32"
-            intensity={4.0}
-            distance={18}
+            color={coreRestored ? '#3BB2A8' : '#EA6D32'}
+            intensity={coreRestored ? 6.5 : 4.0}
+            distance={22}
             decay={2}
           />
         </group>

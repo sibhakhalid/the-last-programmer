@@ -20,8 +20,6 @@ interface TouchControlsOverlayProps {
   onCameraZoom: (deltaZoom: number) => void;
 }
 
-const DEADZONE = 0.12;
-
 export function TouchControlsOverlay({
   canLookCamera,
   viewport,
@@ -40,13 +38,12 @@ export function TouchControlsOverlay({
   onCameraZoom,
 }: TouchControlsOverlayProps) {
   const padRef = useRef<HTMLDivElement>(null);
+  const knobRef = useRef<HTMLDivElement>(null);
   const joyPointerIdRef = useRef<number | null>(null);
   const sprintPointerIdRef = useRef<number | null>(null);
-  const sprintDownAtRef = useRef(0);
   const cameraPointersRef = useRef<Map<number, { x: number; y: number }>>(new Map());
   const pinchDistRef = useRef<number | null>(null);
 
-  const [knobOffset, setKnobOffset] = useState({ x: 0, y: 0 });
   const [joyActive, setJoyActive] = useState(false);
   const [sprintActive, setSprintActive] = useState(false);
   const [jumpPressed, setJumpPressed] = useState(false);
@@ -88,24 +85,23 @@ export function TouchControlsOverlay({
 
     const clampedX = Math.cos(angle) * clampedDist;
     const clampedY = Math.sin(angle) * clampedDist;
-    setKnobOffset({ x: clampedX, y: clampedY });
-
-    const normMag = clampedDist / maxRadius;
-    if (normMag < DEADZONE) {
-      onJoystickMove(0, 0);
-      return;
+    if (knobRef.current) {
+      knobRef.current.style.transform = `translate3d(${clampedX}px, ${clampedY}px, 0)`;
     }
 
-    const rescaled = (normMag - DEADZONE) / (1 - DEADZONE);
-    const outX = Math.cos(angle) * rescaled;
-    const outY = -Math.sin(angle) * rescaled; // Screen up -> forward (+Y)
+    // Pass normalized clamped stick vector directly; useCrossDeviceInput applies
+    // authoritative radial deadzone, aim precision curve, and EMA smoothing.
+    const outX = clampedX / maxRadius;
+    const outY = -clampedY / maxRadius; // Screen up -> forward (+Y)
     onJoystickMove(outX, outY);
   };
 
   const releaseJoystick = () => {
     joyPointerIdRef.current = null;
     setJoyActive(false);
-    setKnobOffset({ x: 0, y: 0 });
+    if (knobRef.current) {
+      knobRef.current.style.transform = 'translate3d(0px, 0px, 0)';
+    }
     onJoystickMove(0, 0);
   };
 
@@ -150,12 +146,12 @@ export function TouchControlsOverlay({
     const prev = cameraPointersRef.current.get(event.pointerId);
     if (!prev) return;
 
-    const dx = event.clientX - prev.x;
-    const dy = event.clientY - prev.y;
+    const dx = Math.max(-65, Math.min(65, event.clientX - prev.x));
+    const dy = Math.max(-65, Math.min(65, event.clientY - prev.y));
     cameraPointersRef.current.set(event.pointerId, { x: event.clientX, y: event.clientY });
 
     if (cameraPointersRef.current.size === 1) {
-      onCameraLook(-dx * 0.0062, dy * 0.005);
+      onCameraLook(-dx * 0.0058, dy * 0.0044);
     } else if (cameraPointersRef.current.size === 2) {
       const pts = Array.from(cameraPointersRef.current.values());
       const dist = Math.hypot(pts[0].x - pts[1].x, pts[0].y - pts[1].y);
@@ -181,7 +177,6 @@ export function TouchControlsOverlay({
     event.stopPropagation();
     if (sprintPointerIdRef.current !== null) return;
     sprintPointerIdRef.current = event.pointerId;
-    sprintDownAtRef.current = performance.now();
     event.currentTarget.setPointerCapture(event.pointerId);
     setSprintActive(true);
     onSprintChange(true);
@@ -192,10 +187,6 @@ export function TouchControlsOverlay({
     if (sprintPointerIdRef.current !== event.pointerId) return;
     if (event.currentTarget.hasPointerCapture(event.pointerId)) {
       event.currentTarget.releasePointerCapture(event.pointerId);
-    }
-    const elapsed = performance.now() - sprintDownAtRef.current;
-    if (elapsed < 220 && !joyActive) {
-      onInteract();
     }
     sprintPointerIdRef.current = null;
     setSprintActive(false);
@@ -270,13 +261,15 @@ export function TouchControlsOverlay({
             className="pointer-events-none absolute h-px w-3/4 bg-[#282E38]/70"
           />
 
-          {/* Movable thumb stick */}
+          {/* Movable thumb stick (GPU transform updated directly without React re-renders) */}
           <div
+            ref={knobRef}
             aria-hidden="true"
             style={{
               width: knobSize,
               height: knobSize,
-              transform: `translate3d(${knobOffset.x}px, ${knobOffset.y}px, 0)`,
+              transform: 'translate3d(0px, 0px, 0)',
+              willChange: 'transform',
             }}
             className={`pointer-events-none flex items-center justify-center rounded-full border shadow-lg transition-colors ${
               joyActive ? 'border-[#EA7338] bg-[#D95D24]/90' : 'border-[#9CA5B4]/60 bg-[#1B2029]/95'

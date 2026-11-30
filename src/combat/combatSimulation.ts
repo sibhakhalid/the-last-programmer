@@ -40,20 +40,31 @@ export const PHASE_A_TRAINING_TARGETS: Omit<
 export const PHASE_A_HAZARD_ZONES: HazardZoneDef[] = [
   {
     id: 'hazard-arc-west',
-    label: 'Broken Substation Conduit',
+    label: 'Live Substation Arc',
     chapterId: 2,
     x: -20.8,
     y: 0.59,
     z: 4.5,
-    radius: 1.4,
+    radius: 1.45,
+    damage: 18,
+  },
+  {
+    id: 'hazard-steam-east',
+    label: 'Ruptured Thermal Vent',
+    chapterId: 8,
+    x: 25.2,
+    y: 0.2,
+    z: 2.8,
+    radius: 1.6,
     damage: 20,
   },
 ];
 
 export const CAMPAIGN_ENEMIES: Omit<
   EnemyUnitState,
-  'patrolAngle' | 'yaw' | 'fireCooldown' | 'lastHitAt' | 'defeated'
+  'patrolAngle' | 'yaw' | 'fireCooldown' | 'lastHitAt' | 'defeated' | 'ambushTriggered' | 'spawnProgress'
 >[] = [
+  // Zone 2 Ambush: West Power Substation
   {
     id: 'enemy-ch2-drone-1',
     name: 'Rogue Recon Drone',
@@ -61,45 +72,49 @@ export const CAMPAIGN_ENEMIES: Omit<
     chapterId: 2,
     x: -13.5,
     y: 1.35,
-    z: 3.0,
+    z: 3.4,
     homeX: -13.5,
-    homeZ: 3.0,
-    patrolRadius: 3.2,
-    radius: 0.65,
+    homeZ: 3.4,
+    patrolRadius: 3.0,
+    radius: 0.68,
     hp: 75,
     maxHp: 75,
-    speed: 2.6,
-    detectRange: 14,
-    attackRange: 11,
-    fireInterval: 2.4,
+    speed: 2.7,
+    detectRange: 17,
+    attackRange: 12,
+    fireInterval: 2.3,
     projectileDamage: 8,
     friendly: false,
     shielded: false,
-    xpReward: 45,
+    ambushRadius: 15.5,
+    xpReward: 50,
   },
   {
     id: 'enemy-ch2-drone-2',
     name: 'Substation Patrol Drone',
     kind: 'drone',
     chapterId: 2,
-    x: -17.5,
+    x: -16.8,
     y: 1.35,
-    z: 9.2,
-    homeX: -17.5,
-    homeZ: 9.2,
+    z: 8.8,
+    homeX: -16.8,
+    homeZ: 8.8,
     patrolRadius: 2.8,
-    radius: 0.65,
+    radius: 0.68,
     hp: 75,
     maxHp: 75,
     speed: 2.8,
-    detectRange: 14,
-    attackRange: 11,
-    fireInterval: 2.3,
+    detectRange: 17,
+    attackRange: 12,
+    fireInterval: 2.2,
     projectileDamage: 8,
     friendly: false,
     shielded: false,
-    xpReward: 45,
+    ambushRadius: 15.5,
+    xpReward: 50,
   },
+
+  // Zone 3 Ambush: Northern Security Checkpoint
   {
     id: 'enemy-ch3-turret-w',
     name: 'Checkpoint Turret W',
@@ -112,8 +127,8 @@ export const CAMPAIGN_ENEMIES: Omit<
     homeZ: -10.8,
     patrolRadius: 0,
     radius: 0.72,
-    hp: 100,
-    maxHp: 100,
+    hp: 95,
+    maxHp: 95,
     speed: 0,
     detectRange: 15,
     attackRange: 14,
@@ -121,6 +136,7 @@ export const CAMPAIGN_ENEMIES: Omit<
     projectileDamage: 10,
     friendly: false,
     shielded: false,
+    ambushRadius: 15.0,
     xpReward: 65,
   },
   {
@@ -135,8 +151,8 @@ export const CAMPAIGN_ENEMIES: Omit<
     homeZ: -10.8,
     patrolRadius: 0,
     radius: 0.72,
-    hp: 100,
-    maxHp: 100,
+    hp: 95,
+    maxHp: 95,
     speed: 0,
     detectRange: 15,
     attackRange: 14,
@@ -144,59 +160,220 @@ export const CAMPAIGN_ENEMIES: Omit<
     projectileDamage: 10,
     friendly: false,
     shielded: false,
+    ambushRadius: 15.0,
     xpReward: 65,
   },
+
+  // Zone 4 Ambush: Northwest Conduit Alley
   {
-    id: 'enemy-ch4-hunter',
-    name: 'Corrupt Courtyard Unit',
+    id: 'enemy-ch4-stalker',
+    name: 'Conduit Stalker Drone',
     kind: 'drone',
     chapterId: 4,
-    x: 1.5,
+    x: -13.2,
     y: 1.35,
-    z: -21.5,
-    homeX: 1.5,
-    homeZ: -21.5,
-    patrolRadius: 4.0,
-    radius: 0.72,
+    z: -24.0,
+    homeX: -13.2,
+    homeZ: -24.0,
+    patrolRadius: 3.0,
+    radius: 0.7,
     hp: 100,
     maxHp: 100,
-    speed: 3.3,
-    detectRange: 15,
-    attackRange: 12,
-    fireInterval: 2.0,
-    projectileDamage: 11,
+    speed: 3.1,
+    detectRange: 16,
+    attackRange: 12.5,
+    fireInterval: 2.1,
+    projectileDamage: 9,
     friendly: false,
     shielded: false,
+    ambushRadius: 14.5,
+    xpReward: 75,
+  },
+
+  // Zone 5 Ambush: Northern Courtyard Robotics Bay
+  {
+    id: 'enemy-ch5-hunter-1',
+    name: 'Corrupt Courtyard Drone',
+    kind: 'drone',
+    chapterId: 5,
+    x: -1.8,
+    y: 1.35,
+    z: -21.2,
+    homeX: -1.8,
+    homeZ: -21.2,
+    patrolRadius: 3.6,
+    radius: 0.72,
+    hp: 105,
+    maxHp: 105,
+    speed: 3.1,
+    detectRange: 16,
+    attackRange: 12,
+    fireInterval: 2.0,
+    projectileDamage: 10,
+    friendly: false,
+    shielded: false,
+    ambushRadius: 14.5,
     xpReward: 75,
   },
   {
-    id: 'enemy-ch5-mech',
+    id: 'enemy-ch5-hunter-2',
+    name: 'Bay Suppressor Drone',
+    kind: 'drone',
+    chapterId: 5,
+    x: 2.8,
+    y: 1.35,
+    z: -22.5,
+    homeX: 2.8,
+    homeZ: -22.5,
+    patrolRadius: 3.2,
+    radius: 0.72,
+    hp: 105,
+    maxHp: 105,
+    speed: 3.0,
+    detectRange: 16,
+    attackRange: 12,
+    fireInterval: 2.1,
+    projectileDamage: 10,
+    friendly: false,
+    shielded: false,
+    ambushRadius: 14.5,
+    xpReward: 75,
+  },
+
+  // Zone 6 Ambush: North Overpass Watchtower
+  {
+    id: 'enemy-ch6-sentry',
+    name: 'Overpass Sentry Drone',
+    kind: 'drone',
+    chapterId: 6,
+    x: 0.5,
+    y: 1.45,
+    z: -33.2,
+    homeX: 0.5,
+    homeZ: -33.2,
+    patrolRadius: 3.4,
+    radius: 0.74,
+    hp: 120,
+    maxHp: 120,
+    speed: 3.2,
+    detectRange: 16,
+    attackRange: 13,
+    fireInterval: 1.95,
+    projectileDamage: 10,
+    friendly: false,
+    shielded: false,
+    ambushRadius: 14.5,
+    xpReward: 90,
+  },
+
+  // Zone 7 Encounter: Shielded Vault Sentinel Mech (hack Vault Pylon mid-fight to drop shield!)
+  {
+    id: 'enemy-ch7-mech',
     name: 'Vault Sentinel Mech',
     kind: 'mech',
-    chapterId: 5,
+    chapterId: 7,
     x: 15.2,
     y: 0.2,
-    z: -24.0,
+    z: -23.5,
     homeX: 15.2,
-    homeZ: -24.0,
-    patrolRadius: 2.5,
+    homeZ: -23.5,
+    patrolRadius: 2.6,
     radius: 0.9,
     hp: 150,
     maxHp: 150,
-    speed: 2.2,
+    speed: 2.1,
+    detectRange: 16,
+    attackRange: 13,
+    fireInterval: 2.0,
+    projectileDamage: 11,
+    friendly: false,
+    shielded: true,
+    ambushRadius: 15.0,
+    xpReward: 130,
+  },
+
+  // Zone 8 Ambush: East Boulevard Relay
+  {
+    id: 'enemy-ch8-drone',
+    name: 'East Relay Interceptor',
+    kind: 'drone',
+    chapterId: 8,
+    x: 24.5,
+    y: 1.35,
+    z: -4.2,
+    homeX: 24.5,
+    homeZ: -4.2,
+    patrolRadius: 3.2,
+    radius: 0.72,
+    hp: 125,
+    maxHp: 125,
+    speed: 3.2,
+    detectRange: 16,
+    attackRange: 12.5,
+    fireInterval: 1.95,
+    projectileDamage: 11,
+    friendly: false,
+    shielded: false,
+    ambushRadius: 15.0,
+    xpReward: 100,
+  },
+
+  // Zone 9 Ambush: Southeast Ruins (OOP Defense Tower)
+  {
+    id: 'enemy-ch9-drone-1',
+    name: 'Ruin Raider Alpha',
+    kind: 'drone',
+    chapterId: 9,
+    x: 12.2,
+    y: 1.35,
+    z: 23.2,
+    homeX: 12.2,
+    homeZ: 23.2,
+    patrolRadius: 3.0,
+    radius: 0.75,
+    hp: 130,
+    maxHp: 130,
+    speed: 3.3,
     detectRange: 16,
     attackRange: 13,
     fireInterval: 1.9,
     projectileDamage: 12,
     friendly: false,
-    shielded: true,
-    xpReward: 120,
+    shielded: false,
+    ambushRadius: 15.5,
+    xpReward: 110,
   },
   {
-    id: 'enemy-ch6-boss',
+    id: 'enemy-ch9-drone-2',
+    name: 'Ruin Raider Beta',
+    kind: 'drone',
+    chapterId: 9,
+    x: 18.2,
+    y: 1.35,
+    z: 24.4,
+    homeX: 18.2,
+    homeZ: 24.4,
+    patrolRadius: 3.0,
+    radius: 0.75,
+    hp: 130,
+    maxHp: 130,
+    speed: 3.3,
+    detectRange: 16,
+    attackRange: 13,
+    fireInterval: 1.9,
+    projectileDamage: 12,
+    friendly: false,
+    shielded: false,
+    ambushRadius: 15.5,
+    xpReward: 110,
+  },
+
+  // Zone 10 Boss Encounter: Central Core Spire
+  {
+    id: 'enemy-ch10-boss',
     name: 'Core Guardian MK-IX',
     kind: 'boss',
-    chapterId: 6,
+    chapterId: 10,
     x: 20.5,
     y: 0.2,
     z: -16.8,
@@ -206,14 +383,15 @@ export const CAMPAIGN_ENEMIES: Omit<
     radius: 1.05,
     hp: 225,
     maxHp: 225,
-    speed: 2.5,
+    speed: 2.4,
     detectRange: 18,
     attackRange: 15,
-    fireInterval: 1.7,
-    projectileDamage: 14,
+    fireInterval: 1.8,
+    projectileDamage: 13,
     friendly: false,
     shielded: false,
-    xpReward: 200,
+    ambushRadius: 16.0,
+    xpReward: 240,
   },
 ];
 
@@ -230,10 +408,45 @@ export function createInitialEnemies(): EnemyUnitState[] {
     ...e,
     patrolAngle: idx * 1.1,
     yaw: 0,
-    fireCooldown: 1.0 + idx * 0.25,
+    fireCooldown: 0.9 + idx * 0.2,
+    ambushTriggered: false,
+    spawnProgress: 0,
     lastHitAt: 0,
     defeated: false,
   }));
+}
+
+export function getActiveAmbushInfo(
+  enemies: EnemyUnitState[],
+  unlockedChapters: number[],
+): {
+  activeAmbushChapterId: number | null;
+  activeAmbushEnemyCount: number;
+  combatLockedChapters: number[];
+} {
+  const countsByChapter = new Map<number, number>();
+  let activeAmbushChapterId: number | null = null;
+  let activeAmbushEnemyCount = 0;
+
+  for (let i = 0; i < enemies.length; i++) {
+    const e = enemies[i];
+    if (e.defeated || e.friendly || !unlockedChapters.includes(e.chapterId)) continue;
+    countsByChapter.set(e.chapterId, (countsByChapter.get(e.chapterId) ?? 0) + 1);
+    if (e.ambushTriggered) {
+      if (activeAmbushChapterId === null) {
+        activeAmbushChapterId = e.chapterId;
+      }
+      if (e.chapterId === activeAmbushChapterId) {
+        activeAmbushEnemyCount += 1;
+      }
+    }
+  }
+
+  return {
+    activeAmbushChapterId,
+    activeAmbushEnemyCount,
+    combatLockedChapters: Array.from(countsByChapter.keys()),
+  };
 }
 
 export function canFireWeapon(weapon: PlayerWeaponState): boolean {
@@ -486,12 +699,48 @@ export function stepEnemyAI(
   unlockedChapters: number[],
   dt: number,
   nextProjIdRef: { current: number },
-): PulseProjectile[] {
+): { spawnedBolts: PulseProjectile[]; newlyTriggeredChapterIds: number[] } {
   const spawnedBolts: PulseProjectile[] = [];
+  const newlyTriggeredChapters = new Set<number>();
 
+  // Pass 1: Detect player proximity to dynamically trigger zone ambush waves
   for (let i = 0; i < enemies.length; i++) {
     const enemy = enemies[i];
-    if (enemy.defeated || enemy.friendly || !unlockedChapters.includes(enemy.chapterId)) {
+    if (
+      enemy.defeated ||
+      enemy.friendly ||
+      enemy.ambushTriggered ||
+      !unlockedChapters.includes(enemy.chapterId)
+    ) {
+      continue;
+    }
+    const dist = Math.hypot(playerPos.x - enemy.homeX, playerPos.z - enemy.homeZ);
+    if (dist <= enemy.ambushRadius) {
+      newlyTriggeredChapters.add(enemy.chapterId);
+    }
+  }
+
+  if (newlyTriggeredChapters.size > 0) {
+    for (let i = 0; i < enemies.length; i++) {
+      const enemy = enemies[i];
+      if (!enemy.defeated && newlyTriggeredChapters.has(enemy.chapterId)) {
+        enemy.ambushTriggered = true;
+      }
+    }
+  }
+
+  // Pass 2: Step warp-in animation, pursuit, patrol & ranged attacks for triggered ambushes
+  for (let i = 0; i < enemies.length; i++) {
+    const enemy = enemies[i];
+    if (enemy.defeated || !unlockedChapters.includes(enemy.chapterId)) {
+      continue;
+    }
+
+    if (enemy.ambushTriggered && enemy.spawnProgress < 1) {
+      enemy.spawnProgress = Math.min(1, enemy.spawnProgress + dt * 2.8);
+    }
+
+    if (enemy.friendly || !enemy.ambushTriggered) {
       continue;
     }
 
@@ -500,7 +749,6 @@ export function stepEnemyAI(
     const dist = Math.hypot(dx, dz);
 
     if (dist <= enemy.detectRange) {
-      // Face player and pursue if mobile and outside preferred standoff
       enemy.yaw = Math.atan2(dx, dz);
       if (enemy.speed > 0 && dist > 4.2) {
         const moveStep = enemy.speed * dt;
@@ -508,30 +756,30 @@ export function stepEnemyAI(
         enemy.z += (dz / dist) * moveStep;
       }
 
-      // Fire enemy plasma bolt if in range
-      enemy.fireCooldown -= dt;
-      if (enemy.fireCooldown <= 0 && dist <= enemy.attackRange) {
-        enemy.fireCooldown = enemy.fireInterval;
-        const originY = enemy.kind === 'drone' ? enemy.y : enemy.y + 1.15;
-        const targetY = playerPos.y + 1.1;
-        const dirLen = Math.hypot(dx, targetY - originY, dz) || 1;
-        const boltSpeed = enemy.kind === 'boss' ? 19 : 16;
-        spawnedBolts.push({
-          id: nextProjIdRef.current++,
-          x: enemy.x + (dx / (dist || 1)) * 0.65,
-          y: originY,
-          z: enemy.z + (dz / (dist || 1)) * 0.65,
-          vx: (dx / dirLen) * boltSpeed,
-          vy: ((targetY - originY) / dirLen) * boltSpeed,
-          vz: (dz / dirLen) * boltSpeed,
-          life: 1.8,
-          maxLife: 1.8,
-          damage: enemy.projectileDamage,
-          fromPlayer: false,
-        });
+      if (enemy.spawnProgress >= 0.85) {
+        enemy.fireCooldown -= dt;
+        if (enemy.fireCooldown <= 0 && dist <= enemy.attackRange) {
+          enemy.fireCooldown = enemy.fireInterval;
+          const originY = enemy.kind === 'drone' ? enemy.y : enemy.y + 1.15;
+          const targetY = playerPos.y + 1.1;
+          const dirLen = Math.hypot(dx, targetY - originY, dz) || 1;
+          const boltSpeed = enemy.kind === 'boss' ? 19 : 16;
+          spawnedBolts.push({
+            id: nextProjIdRef.current++,
+            x: enemy.x + (dx / (dist || 1)) * 0.65,
+            y: originY,
+            z: enemy.z + (dz / (dist || 1)) * 0.65,
+            vx: (dx / dirLen) * boltSpeed,
+            vy: ((targetY - originY) / dirLen) * boltSpeed,
+            vz: (dz / dirLen) * boltSpeed,
+            life: 1.8,
+            maxLife: 1.8,
+            damage: enemy.projectileDamage,
+            fromPlayer: false,
+          });
+        }
       }
     } else if (enemy.speed > 0 && enemy.patrolRadius > 0) {
-      // Smooth patrol orbit around home post
       enemy.patrolAngle += dt * 0.65;
       const goalX = enemy.homeX + Math.cos(enemy.patrolAngle) * enemy.patrolRadius;
       const goalZ = enemy.homeZ + Math.sin(enemy.patrolAngle) * enemy.patrolRadius;
@@ -547,7 +795,10 @@ export function stepEnemyAI(
     }
   }
 
-  return spawnedBolts;
+  return {
+    spawnedBolts,
+    newlyTriggeredChapterIds: Array.from(newlyTriggeredChapters),
+  };
 }
 
 export function checkProjectileHitEnemy(
@@ -567,7 +818,12 @@ export function checkProjectileHitEnemy(
 
   for (let i = 0; i < enemies.length; i++) {
     const enemy = enemies[i];
-    if (enemy.defeated || enemy.friendly || !unlockedChapters.includes(enemy.chapterId)) {
+    if (
+      enemy.defeated ||
+      enemy.friendly ||
+      !enemy.ambushTriggered ||
+      !unlockedChapters.includes(enemy.chapterId)
+    ) {
       continue;
     }
 

@@ -41,7 +41,7 @@ export function DialogueModal({ dialogue, onLaunchTerminal, onClose }: DialogueM
             </div>
             <div>
               <p className="font-mono-tech text-[10px] tracking-[0.14em] text-[#EA7338] uppercase">
-                Chapter 0{dialogue.chapterNumber} · Comms Link
+                Chapter {String(dialogue.chapterNumber).padStart(2, '0')} · Comms Link
               </p>
               <h2
                 id="npc-dialogue-speaker"

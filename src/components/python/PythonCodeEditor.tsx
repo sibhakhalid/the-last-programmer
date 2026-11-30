@@ -1,14 +1,23 @@
 import { useEffect, useRef } from 'react';
-import { indentWithTab } from '@codemirror/commands';
+import { defaultKeymap, history, historyKeymap, indentWithTab } from '@codemirror/commands';
 import { python } from '@codemirror/lang-python';
-import { HighlightStyle, syntaxHighlighting } from '@codemirror/language';
+import { bracketMatching, HighlightStyle, indentOnInput, syntaxHighlighting } from '@codemirror/language';
 import { Compartment, EditorState } from '@codemirror/state';
-import { EditorView, keymap } from '@codemirror/view';
+import {
+  drawSelection,
+  dropCursor,
+  EditorView,
+  highlightActiveLine,
+  highlightActiveLineGutter,
+  highlightSpecialChars,
+  keymap,
+  lineNumbers,
+} from '@codemirror/view';
 import { tags } from '@lezer/highlight';
-import { basicSetup } from 'codemirror';
 
 interface PythonCodeEditorProps {
-  value: string;
+  initialValue: string;
+  externalSync?: { seq: number; value: string };
   onChange: (nextValue: string) => void;
   onRunShortcut: () => void;
   readOnly?: boolean;
@@ -36,7 +45,7 @@ const tlpEditorTheme = EditorView.theme(
     '&': {
       backgroundColor: '#090D15',
       color: '#E2E8F0',
-      fontSize: '14px',
+      fontSize: '15px',
       fontFamily: "'JetBrains Mono', ui-monospace, monospace",
       border: '1px solid rgba(255, 255, 255, 0.1)',
       borderRadius: '12px',
@@ -46,12 +55,17 @@ const tlpEditorTheme = EditorView.theme(
     },
     '.cm-scroller': {
       overflow: 'auto',
-      lineHeight: '1.65',
+      lineHeight: '1.6',
       fontFamily: "'JetBrains Mono', ui-monospace, monospace",
+      WebkitOverflowScrolling: 'touch',
+      touchAction: 'auto',
     },
     '.cm-content': {
-      padding: '14px 10px',
+      padding: '12px 10px',
       caretColor: '#EA7338',
+      minHeight: '150px',
+      userSelect: 'text',
+      WebkitUserSelect: 'text',
     },
     '.cm-cursor, .cm-dropCursor': {
       borderLeftColor: '#EA7338',
@@ -85,7 +99,8 @@ const tlpEditorTheme = EditorView.theme(
 );
 
 export function PythonCodeEditor({
-  value,
+  initialValue,
+  externalSync,
   onChange,
   onRunShortcut,
   readOnly = false,
@@ -95,6 +110,7 @@ export function PythonCodeEditor({
   const readOnlyCompRef = useRef(new Compartment());
   const onChangeRef = useRef(onChange);
   const onRunRef = useRef(onRunShortcut);
+  const lastSyncSeqRef = useRef(0);
 
   useEffect(() => {
     onChangeRef.current = onChange;
@@ -108,6 +124,8 @@ export function PythonCodeEditor({
     if (!hostRef.current) return;
 
     const runKeymap = keymap.of([
+      ...defaultKeymap,
+      ...historyKeymap,
       indentWithTab,
       {
         key: 'Mod-Enter',
@@ -119,9 +137,25 @@ export function PythonCodeEditor({
     ]);
 
     const state = EditorState.create({
-      doc: value,
+      doc: initialValue,
       extensions: [
-        basicSetup,
+        lineNumbers(),
+        highlightActiveLineGutter(),
+        highlightSpecialChars(),
+        history(),
+        drawSelection(),
+        dropCursor(),
+        indentOnInput(),
+        bracketMatching(),
+        highlightActiveLine(),
+        EditorState.tabSize.of(4),
+        EditorView.lineWrapping,
+        EditorView.contentAttributes.of({
+          autocorrect: 'off',
+          autocapitalize: 'off',
+          autocomplete: 'off',
+          spellcheck: 'false',
+        }),
         python(),
         syntaxHighlighting(tlpHighlightStyle),
         tlpEditorTheme,
@@ -149,17 +183,19 @@ export function PythonCodeEditor({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
-  // Sync external doc resets (e.g., switching lessons or clicking Reset)
+  // Sync explicit external resets (e.g., clicking Reset or Load into Editor)
   useEffect(() => {
+    if (!externalSync || externalSync.seq === lastSyncSeqRef.current) return;
+    lastSyncSeqRef.current = externalSync.seq;
     const view = viewRef.current;
     if (!view) return;
     const current = view.state.doc.toString();
-    if (current !== value) {
+    if (current !== externalSync.value) {
       view.dispatch({
-        changes: { from: 0, to: current.length, insert: value },
+        changes: { from: 0, to: current.length, insert: externalSync.value },
       });
     }
-  }, [value]);
+  }, [externalSync]);
 
   useEffect(() => {
     const view = viewRef.current;
@@ -187,7 +223,7 @@ export function PythonCodeEditor({
 
       {/* Mobile & Quick-Insert Python Symbol Strip */}
       <div
-        className="flex items-center gap-1.5 overflow-x-auto rounded-xl border border-white/10 bg-[#0D121C] p-1.5"
+        className="flex items-center gap-1.5 overflow-x-auto rounded-xl border border-white/10 bg-[#0D121C] p-1.5 touch-pan-x"
         role="toolbar"
         aria-label="Python symbol bar"
       >
@@ -195,11 +231,11 @@ export function PythonCodeEditor({
           <button
             key={sym}
             type="button"
-            onMouseDown={(e) => {
+            onPointerDown={(e) => {
               e.preventDefault();
               insertToken(sym);
             }}
-            className="min-h-[34px] min-w-[36px] shrink-0 rounded-lg border border-white/10 bg-[#151C2B] px-2.5 font-mono-tech text-xs text-[#E2E8F0] transition-colors active:bg-[#EA7338] active:text-[#07080A] hover:border-[#EA7338]/70 hover:bg-[#1B2436]"
+            className="min-h-[40px] min-w-[40px] shrink-0 touch-manipulation rounded-lg border border-white/10 bg-[#151C2B] px-2.5 font-mono-tech text-xs text-[#E2E8F0] transition-colors active:bg-[#EA7338] active:text-[#07080A] hover:border-[#EA7338]/70 hover:bg-[#1B2436]"
           >
             {sym}
           </button>

@@ -31,8 +31,8 @@ export function SkyAndAtmosphere({
   const ashPointsRef = useRef<THREE.Points>(null);
   const skylineRef = useRef<THREE.InstancedMesh>(null);
 
-  const activeAshCount = graphicsQuality === 'low' ? 90 : graphicsQuality === 'medium' ? 200 : 320;
-  const shadowSize = graphicsQuality === 'high' ? 1536 : 1024;
+  const activeAshCount = graphicsQuality === 'low' ? 60 : graphicsQuality === 'medium' ? 120 : 200;
+  const shadowSize = graphicsQuality === 'high' ? 1024 : 768;
   const enableShadows = !isSoftwareGl && graphicsQuality !== 'low';
 
   const skyShader = useMemo(

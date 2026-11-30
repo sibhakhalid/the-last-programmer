@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { memo, useState } from 'react';
 import {
   AlertCircle,
   BookOpen,
@@ -19,7 +19,7 @@ import type { PythonMissionLesson } from '../../types/pythonCurriculum';
 
 interface LessonTeachingPanelProps {
   lesson: PythonMissionLesson;
-  mode: 'curriculum' | 'mission';
+  worldReactionText?: string;
   giftRewards?: string[];
   isAlreadyCleared: boolean;
   needsRevision: boolean;
@@ -39,9 +39,9 @@ const DIFFICULTY_STYLES: Record<PythonMissionLesson['difficulty'], string> = {
   Expert: 'border-[#EF4444]/40 bg-[#271113] text-[#FCA5A5]',
 };
 
-export function LessonTeachingPanel({
+export const LessonTeachingPanel = memo(function LessonTeachingPanel({
   lesson,
-  mode,
+  worldReactionText,
   giftRewards,
   isAlreadyCleared,
   needsRevision,
@@ -100,14 +100,14 @@ export function LessonTeachingPanel({
         {isAlreadyCleared && (
           <div className="mt-2.5 flex items-center gap-2 rounded-lg border border-[#3BB2A8]/35 bg-[#0D2120] px-3 py-1.5 text-xs text-[#8BE8DF]">
             <CheckCircle2 className="h-4 w-4 shrink-0 text-[#3BB2A8]" aria-hidden="true" />
-            <span>Task Completed</span>
+            <span>Override Completed</span>
           </div>
         )}
 
         {needsRevision && !isAlreadyCleared && (
           <div className="mt-2.5 flex items-center gap-2 rounded-lg border border-[#E09B3E]/40 bg-[#241B0D] px-3 py-1.5 text-xs text-[#F6CE8E]">
             <Wrench className="h-4 w-4 shrink-0" aria-hidden="true" />
-            <span>Flagged for Practice — Use Hints or Example below</span>
+            <span>Retry Hint Ready — Use Hints or Example below</span>
           </div>
         )}
       </div>
@@ -160,7 +160,7 @@ export function LessonTeachingPanel({
           {/* Task Card */}
           <div className="rounded-xl border border-white/10 bg-[#111622] p-4 space-y-3">
             <div>
-              <p className="text-xs font-semibold text-[#EA7338]">Your Task</p>
+              <p className="text-xs font-semibold text-[#EA7338]">Field Override Task</p>
               <p className="mt-1.5 text-sm leading-relaxed text-[#E2E8F0]">{lesson.briefing}</p>
             </div>
 
@@ -172,21 +172,28 @@ export function LessonTeachingPanel({
               </pre>
             </div>
 
-            {/* Reward Preview in Crystal Mission Mode */}
-            {mode === 'mission' && giftRewards && giftRewards.length > 0 && (
+            {/* World Reaction & Reward Preview */}
+            {(worldReactionText || (giftRewards && giftRewards.length > 0)) && (
               <div className="rounded-lg border border-[#3BB2A8]/25 bg-[#0D1E1E] p-3">
                 <div className="flex items-center gap-1.5 text-xs font-semibold text-[#7FE0D6]">
                   <Gift className="h-3.5 w-3.5" aria-hidden="true" />
-                  <span>Crystal Completion Gift</span>
+                  <span>World Reaction &amp; Rewards</span>
                 </div>
-                <ul className="mt-1.5 space-y-1 text-xs text-[#C8EFEA]">
-                  {giftRewards.map((gift, idx) => (
-                    <li key={idx} className="flex items-center gap-2">
-                      <span className="h-1 w-1 rounded-full bg-[#3BB2A8]" aria-hidden="true" />
-                      <span>{gift}</span>
-                    </li>
-                  ))}
-                </ul>
+                {worldReactionText && (
+                  <p className="mt-1.5 text-xs leading-relaxed text-[#D9F7F3]">
+                    {worldReactionText}
+                  </p>
+                )}
+                {giftRewards && giftRewards.length > 0 && (
+                  <ul className="mt-1.5 space-y-1 text-xs text-[#C8EFEA]">
+                    {giftRewards.map((gift, idx) => (
+                      <li key={idx} className="flex items-center gap-2">
+                        <span className="h-1 w-1 rounded-full bg-[#3BB2A8]" aria-hidden="true" />
+                        <span>{gift}</span>
+                      </li>
+                    ))}
+                  </ul>
+                )}
               </div>
             )}
 
@@ -452,4 +459,4 @@ export function LessonTeachingPanel({
       )}
     </div>
   );
-}
+});

@@ -22,15 +22,13 @@ import {
   type WorldActionCommand,
 } from './combat/worldActionBridge';
 import { evaluateNewAchievements, getLevelFromXp } from './config/progressionConfig';
-import {
-  getLessonById,
-  getNextStage1LessonId,
-  isStage1Complete,
-  PYTHON_CURRICULUM,
-} from './config/pythonCurriculum';
+import { getLessonById } from './config/pythonCurriculum';
 import {
   createInitialGameSave,
   DEFAULT_SETTINGS,
+  getChapterById,
+  getNextLessonForChapter,
+  isChapterReadyToComplete,
   ITEM_CATALOG,
   SECTOR01_BONUS_SUPPLIES,
   STORY_CHAPTERS,
@@ -138,14 +136,12 @@ export default function App() {
   const [activeDialogue, setActiveDialogue] = useState<ActiveDialogueState | null>(null);
   const [pythonModal, setPythonModal] = useState<{
     open: boolean;
-    mode: 'curriculum' | 'mission';
     lessonId: string;
     missionLabel?: string;
     chapterId?: number;
     retryNonce: number;
   }>({
     open: false,
-    mode: 'curriculum',
     lessonId: 'level-1',
     retryNonce: 0,
   });
@@ -156,6 +152,17 @@ export default function App() {
   const [transitionTrigger, setTransitionTrigger] = useState(0);
   const [playerResetSignal, setPlayerResetSignal] = useState(0);
   const [respawnSignal, setRespawnSignal] = useState(0);
+  const [worldSpawn, setWorldSpawn] = useState<{
+    pos: [number, number, number];
+    yaw: number;
+    energy: number;
+    health: number;
+  }>(() => ({
+    pos: initialLoad.save.playerPos,
+    yaw: initialLoad.save.playerYaw,
+    energy: initialLoad.save.energy,
+    health: initialLoad.save.health > 0 ? initialLoad.save.health : 100,
+  }));
   const [energyBoostSignal, setEnergyBoostSignal] = useState({ seq: 0, amount: 0 });
   const [healthBoostSignal, setHealthBoostSignal] = useState<{
     seq: number;
@@ -186,6 +193,9 @@ export default function App() {
       targetsHitCount: 0,
       enemiesDefeatedCount: 0,
       activeEnemyCount: 0,
+      activeAmbushChapterId: null,
+      activeAmbushEnemyCount: 0,
+      combatLockedChapters: [],
     };
   });
   const [notifications, setNotifications] = useState<GameNotification[]>(() =>
@@ -448,7 +458,7 @@ export default function App() {
           lastShieldNoticeAtRef.current = now;
           pushNotification(
             `${enemyName} Shielded`,
-            'Solve Chapter 05 / OOP Python to disable its energy barrier.',
+            'Solve Level 07 Crystal (Dictionaries) to disable its energy barrier.',
             'warning',
           );
         }
@@ -468,6 +478,23 @@ export default function App() {
       }
     },
     [commitSave, pushNotification],
+  );
+
+  const handleAmbushTriggered = useCallback(
+    (chapterId: number) => {
+      const ch = STORY_CHAPTERS.find((c) => c.id === chapterId);
+      soundEngine.playError();
+      if (ch) {
+        pushNotification(
+          ch.ambushHeadline || `Zone ${String(ch.id).padStart(2, '0')} Ambush!`,
+          ch.requiresCombatClear
+            ? 'Defeat all hostiles in this area to unlock the override terminal.'
+            : 'Hostile detected — sprint to hack the Vault Pylon and drop its shield!',
+          'warning',
+        );
+      }
+    },
+    [pushNotification],
   );
 
   const handleLootCollected = useCallback(
@@ -535,8 +562,17 @@ export default function App() {
       targetsHitCount: 0,
       enemiesDefeatedCount: 0,
       activeEnemyCount: 0,
+      activeAmbushChapterId: null,
+      activeAmbushEnemyCount: 0,
+      combatLockedChapters: [],
     });
     setWorldActionSignal((prev) => ({ seq: prev.seq + 1, command: null }));
+    setWorldSpawn({
+      pos: [...PLAYER_SPAWN],
+      yaw: Math.PI,
+      energy: 100,
+      health: 100,
+    });
     setPlayerResetSignal((n) => n + 1);
     setControlMode('play');
     setIsPaused(false);
@@ -548,6 +584,12 @@ export default function App() {
 
   const handleContinueGame = useCallback(() => {
     if (!saveState.hasActiveSave) return;
+    setWorldSpawn({
+      pos: saveState.playerPos,
+      yaw: saveState.playerYaw,
+      energy: saveState.energy,
+      health: saveState.health > 0 ? saveState.health : 100,
+    });
     setPlayerResetSignal((n) => n + 1);
     setControlMode('play');
     setIsPaused(false);
@@ -555,7 +597,13 @@ export default function App() {
     setMissionLogOpen(false);
     setMissionCompleteOpen(false);
     setScreenMode('explore');
-  }, [saveState.hasActiveSave]);
+  }, [
+    saveState.hasActiveSave,
+    saveState.playerPos,
+    saveState.playerYaw,
+    saveState.energy,
+    saveState.health,
+  ]);
 
   const handleDeployChapter = useCallback(
     (chapterId: number) => {
@@ -574,6 +622,12 @@ export default function App() {
         currentChapter: chapterId,
         playerPos: spawnNearNpc,
         playerYaw: Math.PI,
+      }));
+      setWorldSpawn((prev) => ({
+        pos: spawnNearNpc,
+        yaw: Math.PI,
+        energy: prev.energy,
+        health: prev.health,
       }));
       setPlayerResetSignal((n) => n + 1);
       setControlMode('play');
@@ -598,6 +652,15 @@ export default function App() {
       targetsHitCount: 0,
       enemiesDefeatedCount: 0,
       activeEnemyCount: 0,
+      activeAmbushChapterId: null,
+      activeAmbushEnemyCount: 0,
+      combatLockedChapters: [],
+    });
+    setWorldSpawn({
+      pos: [...PLAYER_SPAWN],
+      yaw: Math.PI,
+      energy: 100,
+      health: 100,
     });
     setPlayerResetSignal((n) => n + 1);
     setProfileOpen(false);
@@ -638,6 +701,12 @@ export default function App() {
     for (const supply of SECTOR01_BONUS_SUPPLIES) {
       if (saveState.collectedBonusIds.includes(supply.id)) continue;
       if (
+        supply.requiredChapterCompleted &&
+        !saveState.completedChapters.includes(supply.requiredChapterCompleted)
+      ) {
+        continue;
+      }
+      if (
         Math.hypot(playerState.posX - supply.position[0], playerState.posZ - supply.position[2]) <=
         supply.interactRadius
       ) {
@@ -647,8 +716,24 @@ export default function App() {
     }
 
     if (!nearbyInteraction) {
-      for (const ch of STORY_CHAPTERS) {
-        if (!saveState.unlockedChapters.includes(ch.id)) continue;
+      const orderedUnlockedChapters = [
+        ...STORY_CHAPTERS.filter(
+          (c) =>
+            saveState.unlockedChapters.includes(c.id) &&
+            !saveState.completedChapters.includes(c.id),
+        ),
+        ...STORY_CHAPTERS.filter(
+          (c) =>
+            saveState.unlockedChapters.includes(c.id) &&
+            saveState.completedChapters.includes(c.id),
+        ),
+      ];
+
+      for (const ch of orderedUnlockedChapters) {
+        const chCode = String(ch.id).padStart(2, '0');
+        const combatLocked = Boolean(
+          ch.requiresCombatClear && combatState.combatLockedChapters.includes(ch.id),
+        );
         if (
           Math.hypot(
             playerState.posX - ch.terminal.position[0],
@@ -657,7 +742,11 @@ export default function App() {
         ) {
           nearbyInteraction = {
             id: ch.terminal.id,
-            label: `Hack Level 0${ch.id} Crystal`,
+            label: saveState.completedChapters.includes(ch.id)
+              ? `Zone ${chCode} · ${ch.terminal.label} (Online)`
+              : combatLocked
+                ? 'LOCKED · Defeat Hostiles First'
+                : `Interact: ${ch.terminal.label}`,
             kind: 'crystal',
           };
           break;
@@ -696,31 +785,56 @@ export default function App() {
 
   const openMissionTerminal = useCallback(
     (ch: (typeof STORY_CHAPTERS)[number]) => {
-      soundEngine.playInteract();
-      setMissionFailed((prev) => ({ ...prev, open: false }));
-
-      let targetLessonId = ch.terminal.lessonId;
-      if (ch.id === 1) {
-        targetLessonId = getNextStage1LessonId(saveState.completedPythonLevels);
-      } else if (saveState.completedPythonLevels.includes(ch.terminal.lessonId)) {
-        const nextUnfinished = PYTHON_CURRICULUM.find(
-          (l) => !saveState.completedPythonLevels.includes(l.id),
+      const chCode = String(ch.id).padStart(2, '0');
+      if (ch.requiresCombatClear && combatState.combatLockedChapters.includes(ch.id)) {
+        soundEngine.playError();
+        pushNotification(
+          ch.ambushHeadline || `Zone ${chCode} Ambush Active`,
+          'Eliminate all hostiles in this area before accessing the Python override.',
+          'warning',
         );
-        if (nextUnfinished) {
-          targetLessonId = nextUnfinished.id;
-        }
+        return;
       }
 
+      const alreadyCleared =
+        saveState.completedChapters.includes(ch.id) &&
+        isChapterReadyToComplete(ch, saveState.completedPythonLevels);
+
+      if (alreadyCleared) {
+        soundEngine.playUiClick();
+        const nextActive = STORY_CHAPTERS.find(
+          (c) =>
+            saveState.unlockedChapters.includes(c.id) &&
+            !saveState.completedChapters.includes(c.id),
+        );
+        pushNotification(
+          `Zone ${chCode} Already Restored`,
+          nextActive
+            ? `Follow the signal to Zone ${String(nextActive.id).padStart(2, '0')} (${nextActive.locationLabel}).`
+            : 'All Sector 01 encounters are restored and running online!',
+          'accent',
+        );
+        return;
+      }
+
+      soundEngine.playInteract();
+      setMissionFailed((prev) => ({ ...prev, open: false }));
+      const targetLessonId = getNextLessonForChapter(ch, saveState.completedPythonLevels);
       setPythonModal((prev) => ({
         open: true,
-        mode: 'mission',
         lessonId: targetLessonId,
-        missionLabel: `Level 0${ch.id} · ${ch.terminal.label}`,
+        missionLabel: `Zone ${chCode} · ${ch.terminal.label}`,
         chapterId: ch.id,
         retryNonce: prev.retryNonce + 1,
       }));
     },
-    [saveState.completedPythonLevels],
+    [
+      combatState.combatLockedChapters,
+      saveState.completedChapters,
+      saveState.completedPythonLevels,
+      saveState.unlockedChapters,
+      pushNotification,
+    ],
   );
 
   const handleClickCrystal = useCallback(
@@ -728,11 +842,12 @@ export default function App() {
       if (!isExploring || simulationPaused) return;
       const ch = STORY_CHAPTERS.find((c) => c.id === chapterId);
       if (!ch) return;
+      const chCode = String(ch.id).padStart(2, '0');
       if (!saveState.unlockedChapters.includes(ch.id)) {
         soundEngine.playError();
         pushNotification(
-          `Level 0${ch.id} Locked`,
-          `Complete Level 0${ch.id - 1} Crystal first to unlock.`,
+          `Zone ${chCode} Locked`,
+          `Restore Zone ${String(ch.id - 1).padStart(2, '0')} first to push deeper into Sector 01.`,
           'warning',
         );
         return;
@@ -745,7 +860,7 @@ export default function App() {
       if (dist > 7.5) {
         pushNotification(
           `Move Closer (${Math.round(dist)}m)`,
-          `Walk closer to the Level 0${ch.id} Data Crystal and click it again.`,
+          `Walk closer to ${ch.terminal.label} and interact again.`,
           'neutral',
         );
         return;
@@ -827,7 +942,7 @@ export default function App() {
         speakerRole: ch.npc.role,
         lines: alreadyDone ? ch.npc.completedLines : ch.npc.greetingLines,
         chapterNumber: ch.id,
-        terminalLessonId: ch.terminal.lessonId,
+        terminalLessonId: getNextLessonForChapter(ch, saveState.completedPythonLevels),
         terminalLabel: ch.terminal.label,
       });
     },
@@ -836,15 +951,22 @@ export default function App() {
       simulationPaused,
       saveState.unlockedChapters,
       saveState.completedChapters,
+      saveState.completedPythonLevels,
       pushNotification,
     ],
   );
 
   const handleWorldInteract = useCallback(
     (posX: number, posZ: number) => {
-      // 1. Reserve Energy Cells
+      // 1. Reserve Energy Cells (respect hidden vault gating)
       for (const supply of SECTOR01_BONUS_SUPPLIES) {
         if (saveState.collectedBonusIds.includes(supply.id)) continue;
+        if (
+          supply.requiredChapterCompleted &&
+          !saveState.completedChapters.includes(supply.requiredChapterCompleted)
+        ) {
+          continue;
+        }
         if (
           Math.hypot(posX - supply.position[0], posZ - supply.position[2]) <= supply.interactRadius
         ) {
@@ -860,10 +982,21 @@ export default function App() {
         }
       }
 
-      // 2. Story Crystals, Clues, and NPCs across unlocked levels
-      for (const ch of STORY_CHAPTERS) {
-        if (!saveState.unlockedChapters.includes(ch.id)) continue;
+      // 2. Story Crystals, Clues, and NPCs across unlocked levels (active uncompleted chapters first)
+      const orderedUnlocked = [
+        ...STORY_CHAPTERS.filter(
+          (c) =>
+            saveState.unlockedChapters.includes(c.id) &&
+            !saveState.completedChapters.includes(c.id),
+        ),
+        ...STORY_CHAPTERS.filter(
+          (c) =>
+            saveState.unlockedChapters.includes(c.id) &&
+            saveState.completedChapters.includes(c.id),
+        ),
+      ];
 
+      for (const ch of orderedUnlocked) {
         if (Math.hypot(posX - ch.terminal.position[0], posZ - ch.terminal.position[2]) <= 4.2) {
           openMissionTerminal(ch);
           return;
@@ -900,7 +1033,7 @@ export default function App() {
             speakerRole: ch.npc.role,
             lines: alreadyDone ? ch.npc.completedLines : ch.npc.greetingLines,
             chapterNumber: ch.id,
-            terminalLessonId: ch.terminal.lessonId,
+            terminalLessonId: getNextLessonForChapter(ch, saveState.completedPythonLevels),
             terminalLabel: ch.terminal.label,
           });
           return;
@@ -914,6 +1047,7 @@ export default function App() {
       saveState.unlockedChapters,
       saveState.collectedClueIds,
       saveState.completedChapters,
+      saveState.completedPythonLevels,
       openMissionTerminal,
       commitSave,
       pushNotification,
@@ -994,9 +1128,11 @@ export default function App() {
           ? [...prev.completedPythonLevels, lessonId]
           : prev.completedPythonLevels;
 
-        // 1 Crystal = 1 Task: clearing the chapter's assigned crystal puzzle completes that chapter immediately
+        // Multi-task Crystal readiness: a chapter completes once all lessons in its lessonIds pathway are mastered
         const readyToCompleteChapter =
-          targetChapter && !prev.completedChapters.includes(targetChapter.id);
+          targetChapter &&
+          !prev.completedChapters.includes(targetChapter.id) &&
+          isChapterReadyToComplete(targetChapter, nextLevels);
 
         if (readyToCompleteChapter && targetChapter) {
           chapterCompletedNow = true;
@@ -1008,14 +1144,23 @@ export default function App() {
           if (targetChapter.id === 1) {
             nextHealth = 120;
             nextEnergy = 100;
-          } else if (targetChapter.id === 2) {
+          } else if (
+            targetChapter.id === 2 ||
+            targetChapter.id === 4 ||
+            targetChapter.id === 8
+          ) {
             nextInventory = addInventoryItem(nextInventory, 'reserve-cell');
-          } else if (targetChapter.id === 4) {
+          } else if (targetChapter.id === 5) {
+            nextHealth = Math.min(120, nextHealth + 25);
+            nextEnergy = Math.min(100, nextEnergy + 40);
+          } else if (targetChapter.id === 6) {
             nextHealth = Math.min(120, nextHealth + 35);
             nextEnergy = Math.min(100, nextEnergy + 50);
-          } else if (targetChapter.id === 5) {
+          } else if (targetChapter.id === 7) {
             nextHealth = Math.min(120, nextHealth + 40);
-          } else if (targetChapter.id === 6) {
+          } else if (targetChapter.id === 9) {
+            nextHealth = Math.min(120, nextHealth + 30);
+          } else if (targetChapter.id === 10) {
             nextHealth = 120;
             nextEnergy = 100;
           }
@@ -1027,7 +1172,7 @@ export default function App() {
             xpEarned: targetChapter.xpReward,
           });
 
-          if (targetChapter.id < 6) {
+          if (targetChapter.id < STORY_CHAPTERS.length) {
             const nextChId = targetChapter.id + 1;
             if (!nextUnlocked.includes(nextChId)) {
               nextUnlocked.push(nextChId);
@@ -1049,10 +1194,9 @@ export default function App() {
           8,
           Math.max(
             prev.learningProgress.unlockedStage,
-            isStage1Complete(nextLevels) ? 2 : 1,
             nextCompleted.includes(1) ? 2 : 1,
             lessonDef.stageId + 1,
-            nextCurrent,
+            Math.min(8, nextCurrent),
           ),
         );
 
@@ -1076,16 +1220,25 @@ export default function App() {
         };
       }, true);
 
+      const CHAPTER_WORLD_ACTION_MAP: Record<number, WorldActionCommand> = {
+        1: 'unlock_pulse_carbine',
+        2: 'restore_substation_power',
+        3: 'open_security_gate',
+        4: 'extend_conduit_bridge',
+        5: 'reboot_courtyard_allies',
+        6: 'raise_watchtower',
+        7: 'unseal_lab_hatch',
+        8: 'cool_east_vents',
+        9: 'deploy_oop_defense_tower',
+        10: 'restore_central_core',
+      };
+
       // Safe Python-to-3D World Action Bridge
       const resolvedCmd: WorldActionCommand | null =
-        chapterCompletedNow && targetChapter?.id === 1
-          ? 'unlock_pulse_carbine'
-          : (lessonDef.worldAction ??
-            (chapterCompletedNow && targetChapter?.unlocksDoor === 'security-gate'
-              ? 'open_security_gate'
-              : chapterCompletedNow && targetChapter?.unlocksDoor === 'underground-hatch'
-                ? 'unseal_lab_hatch'
-                : null));
+        lessonDef.worldAction ??
+        (chapterCompletedNow && targetChapter
+          ? (CHAPTER_WORLD_ACTION_MAP[targetChapter.id] ?? null)
+          : null);
 
       if (resolvedCmd) {
         setWorldActionSignal((prev) => ({ seq: prev.seq + 1, command: resolvedCmd }));
@@ -1095,53 +1248,27 @@ export default function App() {
       }
 
       if (targetChapter && chapterCompletedNow) {
-        if (targetChapter.id === 1) {
-          pushNotification(
-            'Gift Unlocked: Pulse Carbine + 120 Max HP!',
-            'Head west to West Power Station (Level 02).',
-            'accent',
-          );
-        } else if (targetChapter.id === 2) {
-          pushNotification(
-            'Gift Unlocked: Carbine +10 DMG & Reserve Cell!',
-            'Grid restored. Advance north to the Security Gate.',
-            'accent',
-          );
-        } else if (targetChapter.unlocksDoor === 'security-gate') {
-          pushNotification(
-            `Gift Unlocked: Gate Open & Friendly Turrets!`,
-            '+24 Reserve Ammo added. Enter the Northern Courtyard.',
-            'accent',
-          );
-        } else if (targetChapter.unlocksDoor === 'underground-hatch') {
-          pushNotification(
-            `Gift Unlocked: Lab Unsealed & Medkit (+40 HP)!`,
-            'Sentinel energy shield dropped.',
-            'accent',
-          );
-        } else {
-          pushNotification(
-            `Level 0${targetChapter.id} Cleared · Gift Claimed!`,
-            `+${targetChapter.xpReward + lessonXp} XP earned`,
-            'accent',
-          );
-        }
+        const chCode = String(targetChapter.id).padStart(2, '0');
+        const effect = resolvedCmd ? resolveWorldAction(resolvedCmd) : null;
+        pushNotification(
+          effect ? effect.headline : `Zone ${chCode} Restored!`,
+          `${effect ? effect.detail : targetChapter.worldReactionText} (+${targetChapter.xpReward + lessonXp} XP)`,
+          'accent',
+        );
 
         if (triggeredCampaignFinish) {
           window.setTimeout(() => {
             setPythonModal((prev) => ({ ...prev, open: false }));
             setMissionCompleteOpen(true);
-          }, 1400);
+          }, 1600);
         }
       } else if (resolvedCmd) {
         const effect = resolveWorldAction(resolvedCmd);
         pushNotification(effect.headline, `${effect.detail} (+${lessonXp} XP)`, 'accent');
       } else {
         pushNotification(
-          `Mastered ${lessonDef.stageId}.${lessonDef.orderInStage}: ${lessonDef.conceptTag}`,
-          grantedLabGift
-            ? `+${lessonXp} XP · Gift: +10 Suit Health & +15 Energy`
-            : `+${lessonXp} XP · Next concept unlocked`,
+          `Override Complete: ${lessonDef.conceptTag}`,
+          `+${lessonXp} XP earned`,
           'accent',
         );
       }
@@ -1178,6 +1305,12 @@ export default function App() {
         playerPos: [...PLAYER_SPAWN],
         playerYaw: Math.PI,
       }));
+      setWorldSpawn((prev) => ({
+        pos: [...PLAYER_SPAWN],
+        yaw: Math.PI,
+        energy: prev.energy,
+        health: prev.health,
+      }));
       setPlayerResetSignal((n) => n + 1);
     } else {
       setActivePresetId('overview');
@@ -1194,7 +1327,11 @@ export default function App() {
   return (
     <div
       className={`relative min-h-screen bg-[#07080A] text-[#DCE2EC] ${
-        isExploring ? 'gameplay-touch-lock h-[100dvh] overflow-hidden' : ''
+        isExploring && !simulationPaused
+          ? 'gameplay-touch-lock h-[100dvh] overflow-hidden'
+          : isExploring
+            ? 'h-[100dvh] overflow-hidden'
+            : ''
       }`}
     >
       <WorldSceneCanvas
@@ -1210,13 +1347,14 @@ export default function App() {
         currentChapterId={saveState.currentChapter}
         unlockedChapters={saveState.unlockedChapters}
         completedChapters={saveState.completedChapters}
+        combatLockedChapters={combatState.combatLockedChapters}
         collectedClueIds={saveState.collectedClueIds}
         collectedBonusIds={saveState.collectedBonusIds}
         weaponUnlocked={weaponUnlocked}
-        initialPlayerPos={saveState.playerPos}
-        initialPlayerYaw={saveState.playerYaw}
-        initialEnergy={saveState.energy}
-        initialHealth={saveState.health > 0 ? saveState.health : 100}
+        initialPlayerPos={worldSpawn.pos}
+        initialPlayerYaw={worldSpawn.yaw}
+        initialEnergy={worldSpawn.energy}
+        initialHealth={worldSpawn.health}
         energyBoostSignal={energyBoostSignal}
         healthBoostSignal={healthBoostSignal}
         worldActionSignal={worldActionSignal}
@@ -1233,6 +1371,7 @@ export default function App() {
         onDodgeTriggered={handleDodgeTriggered}
         onTargetHit={handleTargetHit}
         onEnemyHit={handleEnemyHit}
+        onAmbushTriggered={handleAmbushTriggered}
         onLootCollected={handleLootCollected}
         onPlayerDamaged={handlePlayerDamaged}
         onPlayerStateChange={handlePlayerStateChange}
@@ -1275,14 +1414,18 @@ export default function App() {
             health={combatState.health.health}
             currentChapterId={saveState.currentChapter}
             activeChapterTitle={activeChapter.title}
+            activeTerminalLabel={activeChapter.terminal.label}
             activeLocationLabel={activeChapter.locationLabel}
             activeTargetPos={activeTargetPos}
             completedChapters={saveState.completedChapters}
+            completedPythonLevels={saveState.completedPythonLevels}
+            xp={saveState.xp}
             collectedClueIds={saveState.collectedClueIds}
             collectedBonusIds={saveState.collectedBonusIds}
             nearbyInteraction={nearbyInteraction}
             onTriggerNearbyInteract={crossInput.triggerInteract}
             notifications={notifications}
+            isPointerLocked={crossInput.isPointerLocked}
             onResetCameraOrSpawn={handleResetSpawnOrCamera}
             onOpenInventory={() => {
               setIsPaused(false);
@@ -1306,14 +1449,20 @@ export default function App() {
               onLaunchTerminal={(lessonId, label) => {
                 const chNum = activeDialogue?.chapterNumber;
                 setActiveDialogue(null);
-                setPythonModal((prev) => ({
-                  open: true,
-                  mode: 'mission',
-                  lessonId,
-                  missionLabel: chNum ? `Level 0${chNum} · ${label}` : label,
-                  chapterId: chNum,
-                  retryNonce: prev.retryNonce + 1,
-                }));
+                const targetCh = chNum ? STORY_CHAPTERS.find((c) => c.id === chNum) : undefined;
+                if (targetCh) {
+                  openMissionTerminal(targetCh);
+                } else {
+                  setPythonModal((prev) => ({
+                    open: true,
+                    lessonId,
+                    missionLabel: chNum
+                      ? `Zone ${String(chNum).padStart(2, '0')} · ${label}`
+                      : label,
+                    chapterId: chNum,
+                    retryNonce: prev.retryNonce + 1,
+                  }));
+                }
               }}
               onClose={() => setActiveDialogue(null)}
             />
@@ -1371,6 +1520,7 @@ export default function App() {
             t={t}
             saveState={saveState}
             playerPos={[playerState.posX, playerState.posZ]}
+            combatLockedChapters={combatState.combatLockedChapters}
             onHackActiveCrystal={(chapterId) => {
               const target = STORY_CHAPTERS.find((c) => c.id === chapterId);
               if (target) openMissionTerminal(target);
@@ -1400,7 +1550,6 @@ export default function App() {
               setMissionFailed((prev) => ({ ...prev, open: false }));
               setPythonModal((prev) => ({
                 open: true,
-                mode: 'mission',
                 lessonId: failedCtx.lessonId,
                 missionLabel: failedCtx.missionLabel,
                 chapterId: failedCtx.chapterId,
@@ -1447,13 +1596,17 @@ export default function App() {
           }
         >
           <PythonTerminalModal
-            key={`${pythonModal.mode}-${pythonModal.lessonId}-${pythonModal.chapterId ?? 0}-${pythonModal.retryNonce}`}
+            key={`${pythonModal.lessonId}-${pythonModal.chapterId ?? 0}-${pythonModal.retryNonce}`}
             open={pythonModal.open}
-            mode={pythonModal.mode}
             initialLessonId={pythonModal.lessonId}
             missionLabel={pythonModal.missionLabel}
+            worldReactionText={
+              pythonModal.chapterId
+                ? getChapterById(pythonModal.chapterId).worldReactionText
+                : undefined
+            }
             giftRewards={
-              pythonModal.mode === 'mission' && pythonModal.chapterId
+              pythonModal.chapterId
                 ? getCrystalGiftRewards(
                     pythonModal.chapterId,
                     getLessonById(pythonModal.lessonId).xpReward,
@@ -1461,7 +1614,6 @@ export default function App() {
                 : undefined
             }
             completedPythonLevels={saveState.completedPythonLevels}
-            unlockedChapters={saveState.unlockedChapters}
             attemptStats={saveState.learningProgress.attemptStats}
             onAttemptRecorded={handleAttemptRecorded}
             onLessonValidated={handlePythonLessonValidated}
@@ -1494,17 +1646,6 @@ export default function App() {
             recoveredFromCorruption={recoveredFromCorruption}
             onUpdatePlayerName={(name) => commitSave((prev) => ({ ...prev, playerName: name }))}
             onResetAllProgress={handleResetAllProgress}
-            onOpenPythonLab={() =>
-              setPythonModal((prev) => ({
-                open: true,
-                mode: 'curriculum',
-                lessonId:
-                  activeChapter.id === 1
-                    ? getNextStage1LessonId(saveState.completedPythonLevels)
-                    : activeChapter.terminal.lessonId,
-                retryNonce: prev.retryNonce + 1,
-              }))
-            }
             onClose={() => setProfileOpen(false)}
           />
         </Suspense>

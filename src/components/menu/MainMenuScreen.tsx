@@ -100,7 +100,8 @@ export function MainMenuScreen({
                     {t.menu.continueGame}
                   </span>
                   <span className="font-mono-tech text-[11px] font-bold">
-                    Level 0{saveState.currentChapter} · Rank {levelInfo.level}
+                    Level {String(saveState.currentChapter).padStart(2, '0')} · Rank{' '}
+                    {levelInfo.level}
                   </span>
                 </button>
               )}
@@ -139,10 +140,10 @@ export function MainMenuScreen({
               >
                 <span className="inline-flex items-center gap-2.5">
                   <Layers className="h-4 w-4 text-[#EA7338]" aria-hidden="true" />
-                  Levels
+                  Adventure Zones
                 </span>
                 <span className="font-mono-tech text-[11px] text-[#9CA5B4]">
-                  {saveState.completedChapters.length}/6 Cleared
+                  {saveState.completedChapters.length}/{STORY_CHAPTERS.length} Restored
                 </span>
               </button>
 
@@ -210,8 +211,8 @@ export function MainMenuScreen({
                 Year 2095 · Sector 01
               </p>
               <p className="text-sm leading-relaxed text-[#B4BDCC]">
-                Move through the ruined city, locate glowing Data Crystals, and write real Python to
-                unlock each sector level.
+                Explore the ruined city, survive hostile ambushes, and write Python to physically
+                repair towers, drop laser barriers, and bring Sector 01 back online.
               </p>
             </div>
           </div>
@@ -222,10 +223,10 @@ export function MainMenuScreen({
             <div className="flex items-center justify-between gap-4 border-b border-[#1D222B] pb-4">
               <div>
                 <h2 className="font-display text-xl font-bold tracking-wide text-[#F4F6F9]">
-                  Select Mission Level
+                  Select Sector Zone
                 </h2>
                 <p className="mt-1 text-xs text-[#9CA5B4]">
-                  Clear each Data Crystal in order to unlock deeper sectors of the city.
+                  Restore each damaged zone encounter to unlock deeper areas and advanced Python skills.
                 </p>
               </div>
               <button
@@ -260,7 +261,7 @@ export function MainMenuScreen({
                     <div>
                       <div className="flex items-center justify-between gap-2">
                         <span className="font-mono-tech text-[10px] tracking-wider text-[#EA7338] uppercase">
-                          Level 0{ch.id} · {ch.locationLabel}
+                          Level {String(ch.id).padStart(2, '0')} · {ch.locationLabel}
                         </span>
                         {completed && (
                           <span className="inline-flex items-center gap-1 font-mono-tech text-[10px] text-[#3BB2A8]">

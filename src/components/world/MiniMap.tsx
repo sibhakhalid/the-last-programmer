@@ -33,7 +33,9 @@ export function MiniMap({
 
   const activeChapter = STORY_CHAPTERS.find((c) => c.id === currentChapterId) ?? STORY_CHAPTERS[0];
   const securityGateUnlocked = completedChapters.includes(3);
+  const conduitBridgeUnlocked = completedChapters.includes(4);
   const gateY = toMapPct(-14.5);
+  const conduitY = toMapPct(-29.0);
 
   return (
     <div
@@ -101,9 +103,23 @@ export function MiniMap({
           strokeDasharray={securityGateUnlocked ? '2 2' : undefined}
         />
 
+        {/* Northwest Conduit Laser Fence at z = -29.0 */}
+        <line
+          x1="28"
+          y1={conduitY}
+          x2="34"
+          y2={conduitY}
+          stroke={conduitBridgeUnlocked ? '#3BB2A8' : '#EF4444'}
+          strokeWidth="1.5"
+          strokeDasharray={conduitBridgeUnlocked ? '1.5 1.5' : undefined}
+        />
+
         {/* Bonus Energy Cells */}
         {SECTOR01_BONUS_SUPPLIES.map((s) => {
           if (collectedBonusIds.includes(s.id)) return null;
+          if (s.requiredChapterCompleted && !completedChapters.includes(s.requiredChapterCompleted)) {
+            return null;
+          }
           return (
             <circle
               key={s.id}

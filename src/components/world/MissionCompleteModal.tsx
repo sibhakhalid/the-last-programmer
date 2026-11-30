@@ -1,5 +1,6 @@
 import { CheckCircle2, Home, Play, RotateCcw } from 'lucide-react';
 import { soundEngine } from '../../audio/soundEngine';
+import { STORY_CHAPTERS } from '../../config/storyChapters';
 import type { TranslationPack } from '../../i18n/translations';
 
 interface MissionCompleteModalProps {
@@ -67,7 +68,7 @@ export function MissionCompleteModal({
           <div className="border-x border-[#1E2430]">
             <p className="text-[11px] text-[#8E98A8]">{t.mission.objectivesCleared}</p>
             <p className="mt-1 font-mono-tech text-base font-semibold text-[#3BB2A8]">
-              {chaptersCleared} / 6
+              {chaptersCleared} / {STORY_CHAPTERS.length}
             </p>
           </div>
           <div>

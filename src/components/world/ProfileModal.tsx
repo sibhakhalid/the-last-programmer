@@ -19,6 +19,7 @@ import {
   getSkillProgression,
 } from '../../config/progressionConfig';
 import { PYTHON_CURRICULUM } from '../../config/pythonCurriculum';
+import { STORY_CHAPTERS } from '../../config/storyChapters';
 import type { SavedGameState } from '../../types/game';
 
 interface ProfileModalProps {
@@ -27,7 +28,6 @@ interface ProfileModalProps {
   recoveredFromCorruption: boolean;
   onUpdatePlayerName: (name: string) => void;
   onResetAllProgress: () => void;
-  onOpenPythonLab: () => void;
   onClose: () => void;
 }
 
@@ -37,7 +37,6 @@ export function ProfileModal({
   recoveredFromCorruption,
   onUpdatePlayerName,
   onResetAllProgress,
-  onOpenPythonLab,
   onClose,
 }: ProfileModalProps) {
   const [confirmResetStep, setConfirmResetStep] = useState(false);
@@ -153,7 +152,7 @@ export function ProfileModal({
                 <div>
                   <p className="text-[10px] text-[#8E98A8] uppercase">Chapters</p>
                   <p className="mt-0.5 font-mono-tech text-sm font-bold text-[#F4F6F9]">
-                    {saveState.completedChapters.length}/6
+                    {saveState.completedChapters.length}/{STORY_CHAPTERS.length}
                   </p>
                 </div>
                 <div className="border-x border-[#1D222B]">
@@ -165,7 +164,7 @@ export function ProfileModal({
                 <div>
                   <p className="text-[10px] text-[#8E98A8] uppercase">Clues</p>
                   <p className="mt-0.5 font-mono-tech text-sm font-bold text-[#F4F6F9]">
-                    {saveState.collectedClueIds.length}/6
+                    {saveState.collectedClueIds.length}/{STORY_CHAPTERS.length}
                   </p>
                 </div>
               </div>
@@ -176,19 +175,11 @@ export function ProfileModal({
               <div className="flex items-center justify-between gap-2">
                 <h3 className="flex items-center gap-2 font-display text-sm font-semibold text-[#F4F6F9]">
                   <Code2 className="h-4 w-4 text-[#EA7338]" aria-hidden="true" />
-                  Python Skill Mastery
+                  Survivor Python Field Mastery
                 </h3>
-                <button
-                  type="button"
-                  onClick={() => {
-                    soundEngine.playUiClick();
-                    onClose();
-                    onOpenPythonLab();
-                  }}
-                  className="text-[11px] font-medium text-[#EA7338] hover:underline"
-                >
-                  Open Python Lab
-                </button>
+                <span className="font-mono-tech text-[10px] text-[#7FE0D6] uppercase">
+                  Unlocked via Exploration
+                </span>
               </div>
 
               <div className="mt-3 space-y-2.5">
@@ -371,7 +362,7 @@ export function ProfileModal({
                     >
                       <div>
                         <span className="font-medium text-[#DCE2EC]">
-                          Ch 0{entry.chapterId} · {entry.chapterTitle}
+                          Ch {String(entry.chapterId).padStart(2, '0')} · {entry.chapterTitle}
                         </span>
                         <p className="font-mono-tech text-[10px] text-[#7D8696]">
                           {new Date(entry.completedAtIso).toLocaleDateString()}
@@ -386,10 +377,10 @@ export function ProfileModal({
               )}
             </div>
 
-            {/* 8-Stage Python Curriculum Roadmap */}
+            {/* Sector 01 Adventure & Python Progression Path */}
             <div className="border border-[#232934] bg-[#101319] p-4">
               <h3 className="font-display text-sm font-semibold text-[#F4F6F9]">
-                8-Stage Python Learning Roadmap
+                Python Survival Progression Path
               </h3>
               <div className="mt-2.5 max-h-48 space-y-1.5 overflow-y-auto pr-1">
                 {PYTHON_LEARNING_ROADMAP.map((stage) => (

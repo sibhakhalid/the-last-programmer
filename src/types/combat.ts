@@ -28,7 +28,7 @@ export interface EnemyUnitState {
   id: string;
   name: string;
   kind: EnemyKind;
-  chapterId: number; // Spawns only once unlockedChapters includes this chapterId
+  chapterId: number; // Encounter zone ID (1..10)
   x: number;
   y: number;
   z: number;
@@ -47,7 +47,10 @@ export interface EnemyUnitState {
   fireInterval: number;
   projectileDamage: number;
   friendly: boolean; // Flipped true via Python Bridge (e.g., Chapter 3 Turrets)
-  shielded: boolean; // Dropped via Python Bridge (e.g., Chapter 5/6)
+  shielded: boolean; // Dropped via Python Bridge (e.g., Chapter 7 Vault Mech)
+  ambushTriggered: boolean; // Becomes true dynamically when player enters ambushRadius
+  ambushRadius: number;
+  spawnProgress: number; // 0..1 warp-in scale animation
   lastHitAt: number;
   defeated: boolean;
   xpReward: number;
@@ -72,6 +75,9 @@ export interface CombatSnapshot {
   targetsHitCount: number;
   enemiesDefeatedCount: number;
   activeEnemyCount: number;
+  activeAmbushChapterId: number | null;
+  activeAmbushEnemyCount: number;
+  combatLockedChapters: number[];
 }
 
 export interface PulseProjectile {

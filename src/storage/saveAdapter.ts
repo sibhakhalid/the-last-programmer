@@ -53,7 +53,7 @@ function sanitizeChapterArray(arr: unknown, fallback: number[]): number[] {
   if (!Array.isArray(arr)) return fallback;
   const valid = new Set<number>();
   for (const n of arr) {
-    if (typeof n === 'number' && Number.isInteger(n) && n >= 1 && n <= 6) {
+    if (typeof n === 'number' && Number.isInteger(n) && n >= 1 && n <= 10) {
       valid.add(n);
     }
   }
@@ -214,7 +214,7 @@ export function validateAndSanitizeSave(
       typeof rest.playerName === 'string' && rest.playerName.trim().length > 0
         ? rest.playerName.trim().slice(0, 24)
         : fresh.playerName,
-    currentChapter: Math.round(clampNum(rest.currentChapter, 1, 6, fresh.currentChapter)),
+    currentChapter: Math.round(clampNum(rest.currentChapter, 1, 10, fresh.currentChapter)),
     unlockedChapters: sanitizeChapterArray(rest.unlockedChapters, [1]),
     completedChapters: sanitizeChapterArray(rest.completedChapters, []).filter((n) =>
       rest.completedChapters?.includes(n),
@@ -243,7 +243,7 @@ export function validateAndSanitizeSave(
       clampNum(rest.playerPos[2], PLAYABLE_BOUNDS.minZ, PLAYABLE_BOUNDS.maxZ, PLAYER_SPAWN[2]),
     ],
     playerYaw: clampNum(rest.playerYaw, -Math.PI * 4, Math.PI * 4, Math.PI),
-    health: clampNum(rest.health, 1, 100, 100),
+    health: clampNum(rest.health, 1, 150, 100),
     energy: clampNum(rest.energy, 0, 100, 100),
     xp: Math.max(0, Math.round(clampNum(rest.xp, 0, 999999, 0))),
     inventory: sanitizeInventory(rest.inventory, fresh.inventory),

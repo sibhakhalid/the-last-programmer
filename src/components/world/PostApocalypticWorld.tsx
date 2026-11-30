@@ -54,6 +54,7 @@ interface WorldSceneCanvasProps {
   currentChapterId: number;
   unlockedChapters: number[];
   completedChapters: number[];
+  combatLockedChapters: number[];
   collectedClueIds: string[];
   collectedBonusIds: string[];
   weaponUnlocked: boolean;
@@ -82,6 +83,7 @@ interface WorldSceneCanvasProps {
     defeated: boolean,
     xpReward: number,
   ) => void;
+  onAmbushTriggered?: (chapterId: number) => void;
   onLootCollected?: (kind: LootKind, amount: number) => void;
   onPlayerDamaged?: (amount: number, defeatedNow: boolean) => void;
   onPlayerStateChange?: (snapshot: PlayerStateSnapshot) => void;
@@ -120,16 +122,24 @@ class WorldErrorBoundary extends Component<WorldBoundaryProps, WorldBoundaryStat
   }
 }
 
-function SoftwareGlWorldPacer({ isSoftwareGl }: { isSoftwareGl: boolean }) {
+function SoftwareGlWorldPacer({
+  isSoftwareGl,
+  paused,
+}: {
+  isSoftwareGl: boolean;
+  paused: boolean;
+}) {
   const { invalidate } = useThree();
 
   useEffect(() => {
+    if (paused) return;
+    invalidate();
     if (!isSoftwareGl) return;
     const timer = window.setInterval(() => {
       invalidate();
-    }, 120);
+    }, 33);
     return () => window.clearInterval(timer);
-  }, [isSoftwareGl, invalidate]);
+  }, [isSoftwareGl, paused, invalidate]);
 
   return null;
 }
@@ -148,6 +158,7 @@ function SectorSceneContent({
   currentChapterId,
   unlockedChapters,
   completedChapters,
+  combatLockedChapters,
   collectedClueIds,
   collectedBonusIds,
   weaponUnlocked,
@@ -171,6 +182,7 @@ function SectorSceneContent({
   onDodgeTriggered,
   onTargetHit,
   onEnemyHit,
+  onAmbushTriggered,
   onLootCollected,
   onPlayerDamaged,
   onPlayerStateChange,
@@ -189,6 +201,7 @@ function SectorSceneContent({
   currentChapterId: number;
   unlockedChapters: number[];
   completedChapters: number[];
+  combatLockedChapters: number[];
   collectedClueIds: string[];
   collectedBonusIds: string[];
   weaponUnlocked: boolean;
@@ -217,6 +230,7 @@ function SectorSceneContent({
     defeated: boolean,
     xpReward: number,
   ) => void;
+  onAmbushTriggered?: (chapterId: number) => void;
   onLootCollected?: (kind: LootKind, amount: number) => void;
   onPlayerDamaged?: (amount: number, defeatedNow: boolean) => void;
   onPlayerStateChange?: (snapshot: PlayerStateSnapshot) => void;
@@ -255,11 +269,14 @@ function SectorSceneContent({
   const useThirdPerson = interactive && controlMode === 'play';
   const useFreeOrTitleCam = !useThirdPerson;
   const securityGateUnlocked = completedChapters.includes(3);
+  const conduitBridgeUnlocked = completedChapters.includes(4);
   const powerRestored = completedChapters.includes(2);
+  const eastGridRestored = completedChapters.includes(8);
+  const coreRestored = completedChapters.includes(10);
 
   return (
     <>
-      <SoftwareGlWorldPacer isSoftwareGl={isSoftwareGl} />
+      <SoftwareGlWorldPacer isSoftwareGl={isSoftwareGl} paused={paused} />
       <SkyAndAtmosphere
         atmosphere={atmosphere}
         isSoftwareGl={isSoftwareGl}
@@ -283,6 +300,7 @@ function SectorSceneContent({
         respawnSignal={respawnSignal}
         weaponUnlocked={weaponUnlocked}
         unlockedChapters={unlockedChapters}
+        completedChapters={completedChapters}
         initialPos={initialPlayerPos}
         initialYaw={initialPlayerYaw}
         initialEnergy={initialEnergy}
@@ -293,6 +311,7 @@ function SectorSceneContent({
         cameraSensitivity={cameraSensitivity}
         controlSensitivity={controlSensitivity}
         securityGateUnlocked={securityGateUnlocked}
+        conduitBridgeUnlocked={conduitBridgeUnlocked}
         inputRef={inputRef}
         projectilesRef={projectilesRef}
         targetsRef={targetsRef}
@@ -305,6 +324,7 @@ function SectorSceneContent({
         onDodgeTriggered={onDodgeTriggered}
         onTargetHit={onTargetHit}
         onEnemyHit={onEnemyHit}
+        onAmbushTriggered={onAmbushTriggered}
         onLootCollected={onLootCollected}
         onPlayerDamaged={onPlayerDamaged}
         onStateChange={onPlayerStateChange}
@@ -316,9 +336,12 @@ function SectorSceneContent({
       <OvergrownVegetation graphicsQuality={graphicsQuality} paused={paused} />
       <CityInfrastructure
         streetLightIntensity={
-          powerRestored ? atmosphere.streetLightIntensity * 1.4 : atmosphere.streetLightIntensity
+          powerRestored ? atmosphere.streetLightIntensity * 1.45 : atmosphere.streetLightIntensity
         }
         graphicsQuality={graphicsQuality}
+        powerRestored={powerRestored}
+        eastGridRestored={eastGridRestored}
+        coreRestored={coreRestored}
       />
       <CombatEntities3D
         projectilesRef={projectilesRef}
@@ -326,12 +349,14 @@ function SectorSceneContent({
         enemiesRef={enemiesRef}
         lootRef={lootRef}
         unlockedChapters={unlockedChapters}
+        completedChapters={completedChapters}
         paused={paused}
       />
       <StoryWorldEntities3D
         currentChapterId={currentChapterId}
         unlockedChapters={unlockedChapters}
         completedChapters={completedChapters}
+        combatLockedChapters={combatLockedChapters}
         collectedClueIds={collectedClueIds}
         collectedBonusIds={collectedBonusIds}
         onInteractCrystal={onInteractCrystal}
@@ -355,6 +380,7 @@ export const WorldSceneCanvas = memo(function WorldSceneCanvas({
   currentChapterId,
   unlockedChapters,
   completedChapters,
+  combatLockedChapters,
   collectedClueIds,
   collectedBonusIds,
   weaponUnlocked,
@@ -378,6 +404,7 @@ export const WorldSceneCanvas = memo(function WorldSceneCanvas({
   onDodgeTriggered,
   onTargetHit,
   onEnemyHit,
+  onAmbushTriggered,
   onLootCollected,
   onPlayerDamaged,
   onPlayerStateChange,
@@ -408,12 +435,12 @@ export const WorldSceneCanvas = memo(function WorldSceneCanvas({
   }
 
   const dprSetting: number | [number, number] = webglProfile.isSoftwareGl
-    ? 1
+    ? [0.75, 1]
     : graphicsQuality === 'low'
       ? 1
       : graphicsQuality === 'medium'
         ? [1, 1.25]
-        : [1, 1.75];
+        : [1, 1.5];
 
   return (
     <WorldErrorBoundary>
@@ -423,7 +450,7 @@ export const WorldSceneCanvas = memo(function WorldSceneCanvas({
         <Canvas
           dpr={dprSetting}
           shadows={!webglProfile.isSoftwareGl && graphicsQuality !== 'low'}
-          frameloop={webglProfile.isSoftwareGl ? 'demand' : 'always'}
+          frameloop={paused || webglProfile.isSoftwareGl ? 'demand' : 'always'}
           camera={{ position: [22, 12.5, 28], fov: 48, near: 0.25, far: 260 }}
           gl={{
             antialias: !webglProfile.isSoftwareGl && graphicsQuality !== 'low',
@@ -466,6 +493,7 @@ export const WorldSceneCanvas = memo(function WorldSceneCanvas({
             currentChapterId={currentChapterId}
             unlockedChapters={unlockedChapters}
             completedChapters={completedChapters}
+            combatLockedChapters={combatLockedChapters}
             collectedClueIds={collectedClueIds}
             collectedBonusIds={collectedBonusIds}
             weaponUnlocked={weaponUnlocked}
@@ -489,6 +517,7 @@ export const WorldSceneCanvas = memo(function WorldSceneCanvas({
             onDodgeTriggered={onDodgeTriggered}
             onTargetHit={onTargetHit}
             onEnemyHit={onEnemyHit}
+            onAmbushTriggered={onAmbushTriggered}
             onLootCollected={onLootCollected}
             onPlayerDamaged={onPlayerDamaged}
             onPlayerStateChange={onPlayerStateChange}

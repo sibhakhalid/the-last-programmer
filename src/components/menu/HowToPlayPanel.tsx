@@ -59,7 +59,7 @@ export function HowToPlayPanel({ t, onClose }: HowToPlayPanelProps) {
                 <span className="font-mono-tech text-[#DCE2EC]">Space</span>
               </li>
               <li className="flex justify-between gap-2">
-                <span>Activate Crystal / Talk</span>
+                <span>Repair Structure / Talk</span>
                 <span className="font-mono-tech text-[#DCE2EC]">Click / E</span>
               </li>
               <li className="flex justify-between gap-2">

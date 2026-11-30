@@ -1,11 +1,13 @@
 import { ClipboardList, Navigation, Package, Pause, RotateCcw, Sparkles } from 'lucide-react';
 import { soundEngine } from '../../audio/soundEngine';
+import { STORY_CHAPTERS } from '../../config/storyChapters';
 import type { ViewportMetrics } from '../../hooks/useCrossDeviceInput';
 import type { TranslationPack } from '../../i18n/translations';
 import type { CombatSnapshot } from '../../types/combat';
 import type { GameNotification } from '../../types/game';
 import type { PlayerStateSnapshot, WorldControlMode } from '../../types/player';
 import { CombatHUD } from './CombatHUD';
+import { LevelProgressIndicator } from './LevelProgressIndicator';
 import { MiniMap } from './MiniMap';
 import { NotificationStack } from './NotificationStack';
 
@@ -23,14 +25,18 @@ interface WorldHUDProps {
   health: number;
   currentChapterId: number;
   activeChapterTitle: string;
+  activeTerminalLabel: string;
   activeLocationLabel: string;
   activeTargetPos: [number, number, number] | null;
   completedChapters: number[];
+  completedPythonLevels: string[];
+  xp: number;
   collectedClueIds: string[];
   collectedBonusIds: string[];
   nearbyInteraction: NearbyInteractionInfo | null;
   onTriggerNearbyInteract: () => void;
   notifications: GameNotification[];
+  isPointerLocked?: boolean;
   onResetCameraOrSpawn: () => void;
   onOpenInventory: () => void;
   onOpenMissionLog: () => void;
@@ -47,14 +53,18 @@ export function WorldHUD({
   health,
   currentChapterId,
   activeChapterTitle,
+  activeTerminalLabel,
   activeLocationLabel,
   activeTargetPos,
   completedChapters,
+  completedPythonLevels,
+  xp,
   collectedClueIds,
   collectedBonusIds,
   nearbyInteraction,
   onTriggerNearbyInteract,
   notifications,
+  isPointerLocked = false,
   onResetCameraOrSpawn,
   onOpenInventory,
   onOpenMissionLog,
@@ -64,8 +74,11 @@ export function WorldHUD({
 }: WorldHUDProps) {
   const compactLandscape = viewport.isCompactHeight && viewport.isLandscape;
   const miniMapSize = compactLandscape ? 72 : viewport.width < 640 ? 84 : 108;
+  const totalChapters = STORY_CHAPTERS.length;
+  const chapterCode = String(currentChapterId).padStart(2, '0');
+  const totalCode = String(totalChapters).padStart(2, '0');
 
-  // Compute screen-relative angle to active Data Crystal for the top Waypoint Compass
+  // Compute screen-relative angle to active Zone target for the top Waypoint Compass
   let distanceMeters: number | null = null;
   let arrowDeg = 0;
   if (activeTargetPos) {
@@ -77,6 +90,17 @@ export function WorldHUD({
     arrowDeg = (relativeRad * 180) / Math.PI;
   }
 
+  const isAmbushActive =
+    combatState.activeAmbushEnemyCount > 0 &&
+    combatState.combatLockedChapters.includes(currentChapterId);
+  const objectiveText = completedChapters.includes(totalChapters)
+    ? t.hud.allObjectivesDone
+    : isAmbushActive
+      ? `AMBUSH: Defeat ${combatState.activeAmbushEnemyCount} hostile${combatState.activeAmbushEnemyCount > 1 ? 's' : ''} first!`
+      : currentChapterId === 1 && completedChapters.length === 0
+        ? `Go to ${activeTerminalLabel}${distanceMeters !== null ? ` (${distanceMeters}m)` : ''} → ${showTouchControls ? 'Tap USE' : 'Press E / Click'}`
+        : `Reach ${activeTerminalLabel}${distanceMeters !== null ? ` (${distanceMeters}m)` : ''} → ${showTouchControls ? 'Tap USE' : 'Press E / Click'}`;
+
   return (
     <>
       <NotificationStack notifications={notifications} />
@@ -87,7 +111,7 @@ export function WorldHUD({
           compactLandscape ? 'py-2' : 'safe-top pb-2'
         }`}
       >
-        {/* Top-Left: Pause + Inventory + Mission Log + Health/Energy */}
+        {/* Top-Left: Pause + Inventory + Mission Log + Health/Energy + LevelProgressIndicator */}
         <div className="flex flex-col items-start gap-2">
           <div
             data-hud-control="true"
@@ -138,54 +162,83 @@ export function WorldHUD({
           </div>
 
           {controlMode === 'play' && (
-            <div className="pointer-events-none w-[195px] sm:w-[235px] border border-[#282E38] bg-[#0A0C10]/88 px-2.5 py-2">
-              <div className="grid grid-cols-2 gap-2">
-                <div>
-                  <div className="flex items-center justify-between text-[10px] text-[#9CA5B4]">
-                    <span>{t.hud.health}</span>
-                    <span
-                      className={`font-mono-tech ${
-                        health <= 25 ? 'text-[#EF4444]' : 'text-[#DCE2EC]'
-                      }`}
-                    >
-                      {Math.round(health)}/{combatState.health.maxHealth}
-                    </span>
+            <>
+              <div className="pointer-events-none w-[195px] sm:w-[235px] border border-[#282E38] bg-[#0A0C10]/88 px-2.5 py-2">
+                <div className="grid grid-cols-2 gap-2">
+                  <div>
+                    <div className="flex items-center justify-between text-[10px] text-[#9CA5B4]">
+                      <span>{t.hud.health}</span>
+                      <span
+                        className={`font-mono-tech ${
+                          health <= 25 ? 'text-[#EF4444]' : 'text-[#DCE2EC]'
+                        }`}
+                      >
+                        {Math.round(health)}/{combatState.health.maxHealth}
+                      </span>
+                    </div>
+                    <div className="mt-1 h-1.5 w-full bg-[#191E26]">
+                      <div
+                        className={`h-full transition-[width] duration-150 ${
+                          health <= 25 ? 'bg-[#EF4444]' : 'bg-[#DCE2EC]'
+                        }`}
+                        style={{
+                          width: `${Math.max(
+                            0,
+                            Math.min(100, (health / Math.max(1, combatState.health.maxHealth)) * 100),
+                          )}%`,
+                        }}
+                      />
+                    </div>
                   </div>
-                  <div className="mt-1 h-1.5 w-full bg-[#191E26]">
-                    <div
-                      className={`h-full transition-[width] duration-150 ${
-                        health <= 25 ? 'bg-[#EF4444]' : 'bg-[#DCE2EC]'
-                      }`}
-                      style={{
-                        width: `${Math.max(
-                          0,
-                          Math.min(100, (health / Math.max(1, combatState.health.maxHealth)) * 100),
-                        )}%`,
-                      }}
-                    />
-                  </div>
-                </div>
 
-                <div>
-                  <div className="flex items-center justify-between text-[10px] text-[#9CA5B4]">
-                    <span>{t.hud.energy}</span>
-                    <span className="font-mono-tech text-[#EA7338]">
-                      {Math.round(playerState.energy)}
-                    </span>
-                  </div>
-                  <div className="mt-1 h-1.5 w-full bg-[#191E26]">
-                    <div
-                      className="h-full bg-[#D95D24] transition-[width] duration-75"
-                      style={{ width: `${Math.max(0, Math.min(100, playerState.energy))}%` }}
-                    />
+                  <div>
+                    <div className="flex items-center justify-between text-[10px] text-[#9CA5B4]">
+                      <span>{t.hud.energy}</span>
+                      <span className="font-mono-tech text-[#EA7338]">
+                        {Math.round(playerState.energy)}
+                      </span>
+                    </div>
+                    <div className="mt-1 h-1.5 w-full bg-[#191E26]">
+                      <div
+                        className="h-full bg-[#D95D24] transition-[width] duration-75"
+                        style={{ width: `${Math.max(0, Math.min(100, playerState.energy))}%` }}
+                      />
+                    </div>
                   </div>
                 </div>
               </div>
-            </div>
+
+              {/* Zone & Encounter Progress Indicator */}
+              <div className="hidden sm:block">
+                <LevelProgressIndicator
+                  currentChapterId={currentChapterId}
+                  completedChapters={completedChapters}
+                  completedPythonLevels={completedPythonLevels}
+                  xp={xp}
+                  activeAmbushChapterId={combatState.activeAmbushChapterId}
+                  activeAmbushEnemyCount={combatState.activeAmbushEnemyCount}
+                  combatLockedChapters={combatState.combatLockedChapters}
+                  onOpenMissionLog={onOpenMissionLog}
+                />
+              </div>
+              <div className="sm:hidden">
+                <LevelProgressIndicator
+                  compact
+                  currentChapterId={currentChapterId}
+                  completedChapters={completedChapters}
+                  completedPythonLevels={completedPythonLevels}
+                  xp={xp}
+                  activeAmbushChapterId={combatState.activeAmbushChapterId}
+                  activeAmbushEnemyCount={combatState.activeAmbushEnemyCount}
+                  combatLockedChapters={combatState.combatLockedChapters}
+                  onOpenMissionLog={onOpenMissionLog}
+                />
+              </div>
+            </>
           )}
         </div>
 
-        {/* Top-Center: Clear Level & Crystal Waypoint Compass (click for Mission Log) */}
+        {/* Top-Center: Zone & Encounter Waypoint Compass */}
         {controlMode === 'play' && (
           <button
             type="button"
@@ -198,7 +251,7 @@ export function WorldHUD({
           >
             <div className="flex items-center gap-2 font-mono-tech text-[10px] tracking-[0.14em] text-[#EA7338] uppercase">
               <span>
-                Level 0{currentChapterId}/06 · {activeLocationLabel}
+                Zone {chapterCode}/{totalCode} · {activeLocationLabel}
               </span>
               {distanceMeters !== null && (
                 <span className="inline-flex items-center gap-1 border border-[#2D3644] bg-[#11151C] px-1.5 py-0.5 text-[#F4F6F9]">
@@ -210,18 +263,14 @@ export function WorldHUD({
                   {distanceMeters}m
                 </span>
               )}
-              {combatState.weapon.unlocked && combatState.activeEnemyCount > 0 && (
+              {combatState.activeAmbushEnemyCount > 0 && (
                 <span className="border border-[#5A2020] bg-[#1F0B0C] px-1.5 py-0.5 text-[#FCA5A5]">
-                  {combatState.activeEnemyCount} Hostile
+                  AMBUSH: {combatState.activeAmbushEnemyCount} HOSTILE
                 </span>
               )}
             </div>
             <p className="mt-0.5 font-display text-xs font-bold text-[#F4F6F9]">
-              {completedChapters.includes(6)
-                ? t.hud.allObjectivesDone
-                : currentChapterId === 1 && completedChapters.length === 0
-                  ? `${activeChapterTitle} — Walk to glowing Crystal (Click / E)`
-                  : `${activeChapterTitle} — Follow beam to glowing Crystal`}
+              {activeChapterTitle} — {objectiveText}
             </p>
           </button>
         )}
@@ -254,21 +303,48 @@ export function WorldHUD({
             </button>
           )}
 
-          {/* Mobile compact objective distance pill */}
+          {/* Mobile compact objective distance + clear next-step bar */}
           {controlMode === 'play' && distanceMeters !== null && (
-            <div className="md:hidden pointer-events-none flex items-center gap-1.5 border border-[#282E38] bg-[#0A0C10]/90 px-2 py-1 font-mono-tech text-[10px] text-[#F4F6F9]">
-              <Navigation
-                className="h-3 w-3 text-[#EA7338]"
-                style={{ transform: `rotate(${arrowDeg}deg)` }}
-                aria-hidden="true"
-              />
-              <span>
-                L0{currentChapterId} · {distanceMeters}m
-              </span>
+            <div className="md:hidden pointer-events-none flex flex-col items-end gap-1 max-w-[175px]">
+              <div className="flex items-center gap-1.5 border border-[#282E38] bg-[#0A0C10]/90 px-2 py-1 font-mono-tech text-[10px] text-[#F4F6F9]">
+                <Navigation
+                  className="h-3 w-3 text-[#EA7338] shrink-0"
+                  style={{ transform: `rotate(${arrowDeg}deg)` }}
+                  aria-hidden="true"
+                />
+                <span>
+                  Z{chapterCode} · {distanceMeters}m
+                </span>
+              </div>
+              <div className="border border-[#2A313D] bg-[#0A0C10]/92 px-2 py-1 text-right text-[10px] leading-snug text-[#DCE2EC]">
+                {objectiveText}
+              </div>
             </div>
           )}
         </div>
       </div>
+
+      {/* Desktop Controls Micro-Legend (bottom-left) */}
+      {controlMode === 'play' && !showTouchControls && (
+        <div
+          className="pointer-events-none fixed bottom-4 left-4 z-20 hidden md:flex items-center gap-2 border border-[#282E38] bg-[#0A0C10]/86 px-2.5 py-1.5 font-mono-tech text-[10px] text-[#9CA5B4]"
+          aria-label="Controls Quick Reference"
+        >
+          <span>WASD Move</span>
+          <span className="text-[#3C4657]">·</span>
+          <span>
+            {isPointerLocked ? 'Mouse Look (Esc Unlock)' : 'Drag / L Look'}
+          </span>
+          <span className="text-[#3C4657]">·</span>
+          <span className="text-[#DCE2EC]">E Use</span>
+          {combatState.weapon.unlocked && (
+            <>
+              <span className="text-[#3C4657]">·</span>
+              <span className="text-[#EA7338]">Click / F Fire · RMB Aim · C Dodge</span>
+            </>
+          )}
+        </div>
+      )}
 
       {/* Sleek Centered Proximity Interaction Prompt */}
       {controlMode === 'play' && nearbyInteraction && (

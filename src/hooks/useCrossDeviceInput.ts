@@ -28,6 +28,7 @@ export interface CrossDeviceInputController {
   showTouchControls: boolean;
   activeSource: ActiveInputSource;
   viewport: ViewportMetrics;
+  isPointerLocked: boolean;
   setTouchJoystick: (x: number, y: number) => void;
   setTouchSprint: (pressed: boolean) => void;
   triggerJump: () => void;
@@ -40,6 +41,56 @@ export interface CrossDeviceInputController {
   addCameraLook: (deltaYaw: number, deltaPitch: number) => void;
   addCameraZoom: (deltaZoom: number) => void;
   resetAllInputs: () => void;
+}
+
+export const TOUCH_INPUT_TUNING = {
+  joystickDeadzone: 0.12,
+  joystickOuterDeadzone: 0.04,
+  joystickCurveGamma: 1.32,
+  joystickAimCurveGamma: 1.62,
+  joystickRiseRate: 20,
+  joystickAimRiseRate: 14,
+  joystickReleaseRate: 32,
+  cameraDeadzoneRad: 0.0011,
+  cameraZoomDeadzone: 0.004,
+  cameraSmoothRate: 24,
+  cameraAimSmoothRate: 19,
+  cameraFlickSmoothRate: 32,
+  cameraZoomSmoothRate: 22,
+} as const;
+
+function clampUnit(value: number): number {
+  if (!Number.isFinite(value)) return 0;
+  return Math.max(-1, Math.min(1, value));
+}
+
+function applyJoystickDeadzoneAndCurve(
+  rawX: number,
+  rawY: number,
+  aiming: boolean,
+): { x: number; y: number } {
+  const x = clampUnit(rawX);
+  const y = clampUnit(rawY);
+  const mag = Math.min(1, Math.hypot(x, y));
+  const deadzone = TOUCH_INPUT_TUNING.joystickDeadzone;
+
+  if (!Number.isFinite(mag) || mag <= deadzone) {
+    return { x: 0, y: 0 };
+  }
+
+  const usableSpan = Math.max(0.001, 1 - TOUCH_INPUT_TUNING.joystickOuterDeadzone - deadzone);
+  const normalized = Math.min(1, (mag - deadzone) / usableSpan);
+  const gamma = aiming
+    ? TOUCH_INPUT_TUNING.joystickAimCurveGamma
+    : TOUCH_INPUT_TUNING.joystickCurveGamma;
+  const curvedMag = Math.pow(normalized, gamma);
+
+  const dirX = x / mag;
+  const dirY = y / mag;
+  return {
+    x: dirX * curvedMag,
+    y: dirY * curvedMag,
+  };
 }
 
 function createEmptyInputState(): CrossDeviceInputState {
@@ -69,9 +120,11 @@ function createEmptyInputState(): CrossDeviceInputState {
 function detectTouchCapability(): boolean {
   if (typeof window === 'undefined') return false;
   const coarse = window.matchMedia?.('(pointer: coarse)').matches ?? false;
+  const fine = window.matchMedia?.('(pointer: fine)').matches ?? false;
   const touchPoints = navigator.maxTouchPoints > 0;
-  const touchEvent = 'ontouchstart' in window;
-  return coarse || touchPoints || touchEvent;
+  // Touchscreen laptops report maxTouchPoints > 0 AND pointer: fine; start them in mouse/keyboard
+  // mode until an actual touch event arrives. Phones/tablets have coarse pointer and no fine mouse.
+  return coarse || (touchPoints && !fine);
 }
 
 function readViewportMetrics(): ViewportMetrics {
@@ -105,17 +158,172 @@ export function useCrossDeviceInput({
 }: UseCrossDeviceInputOptions): CrossDeviceInputController {
   const inputRef = useRef<CrossDeviceInputState>(createEmptyInputState());
   const keysRef = useRef<Record<string, boolean>>({});
-  const mouseDragRef = useRef({ active: false, lastX: 0, lastY: 0 });
+  const mouseDragRef = useRef({
+    active: false,
+    button: -1,
+    startX: 0,
+    startY: 0,
+    lastX: 0,
+    lastY: 0,
+    moved: false,
+    consumedBy3D: false,
+  });
   const lastActivityRef = useRef({ kbdTime: 0, touchTime: 0 });
+  const initialTouch = detectTouchCapability();
+  const hasTouchRef = useRef<boolean>(initialTouch);
+  const activeSourceRef = useRef<ActiveInputSource>(initialTouch ? 'touch' : 'keyboard');
+  const rmbAimRef = useRef(false);
+  const toggleAimRef = useRef(false);
+  const suppressNextEscRef = useRef(false);
+
+  // Touch deadzone + EMA smoothing state (kept purely in refs to guarantee zero extra re-renders)
+  const canSmoothRef = useRef(active && !paused);
+  const smoothRafRef = useRef<number | null>(null);
+  const lastSmoothTimeRef = useRef(0);
+  const lastCamEventTimeRef = useRef(0);
+  const joyRawRef = useRef({ x: 0, y: 0 });
+  const joyTargetRef = useRef({ x: 0, y: 0 });
+  const joySmoothRef = useRef({ x: 0, y: 0 });
+  const camMicroGateRef = useRef({ yaw: 0, pitch: 0 });
+  const camPendingRef = useRef({ yaw: 0, pitch: 0, zoom: 0 });
 
   const [inputPreference, setInputPreference] = useState<InputDevicePreference>('auto');
-  const [hasTouchCapability, setHasTouchCapability] = useState<boolean>(() =>
-    detectTouchCapability(),
-  );
-  const [activeSource, setActiveSource] = useState<ActiveInputSource>(() =>
-    detectTouchCapability() ? 'touch' : 'keyboard',
+  const [hasTouchCapability, setHasTouchCapability] = useState<boolean>(initialTouch);
+  const [activeSource, setActiveSource] = useState<ActiveInputSource>(
+    initialTouch ? 'touch' : 'keyboard',
   );
   const [viewport, setViewport] = useState<ViewportMetrics>(() => readViewportMetrics());
+  const [isPointerLocked, setIsPointerLocked] = useState(false);
+
+  const stopSmoothingLoop = useCallback(() => {
+    if (smoothRafRef.current !== null) {
+      cancelAnimationFrame(smoothRafRef.current);
+      smoothRafRef.current = null;
+    }
+    lastSmoothTimeRef.current = 0;
+  }, []);
+
+  const ensureSmoothingLoop = useCallback(() => {
+    if (smoothRafRef.current !== null || !canSmoothRef.current) return;
+
+    const tick = (now: number) => {
+      if (!canSmoothRef.current) {
+        smoothRafRef.current = null;
+        lastSmoothTimeRef.current = 0;
+        return;
+      }
+
+      const prevTime = lastSmoothTimeRef.current || now;
+      lastSmoothTimeRef.current = now;
+      const dt = Math.min(0.05, Math.max(1 / 240, (now - prevTime) / 1000));
+
+      const state = inputRef.current;
+      const isAiming = state.aiming;
+
+      // 1. Re-evaluate joystick target with current aim curve + EMA smooth toward target
+      const joyTarget = applyJoystickDeadzoneAndCurve(
+        joyRawRef.current.x,
+        joyRawRef.current.y,
+        isAiming,
+      );
+      joyTargetRef.current.x = joyTarget.x;
+      joyTargetRef.current.y = joyTarget.y;
+
+      const joySmooth = joySmoothRef.current;
+      const targetMag = Math.hypot(joyTarget.x, joyTarget.y);
+      const joyRate =
+        targetMag <= 0.001
+          ? TOUCH_INPUT_TUNING.joystickReleaseRate
+          : isAiming
+            ? TOUCH_INPUT_TUNING.joystickAimRiseRate
+            : TOUCH_INPUT_TUNING.joystickRiseRate;
+      const joyAlpha = 1 - Math.exp(-joyRate * dt);
+
+      joySmooth.x += (joyTarget.x - joySmooth.x) * joyAlpha;
+      joySmooth.y += (joyTarget.y - joySmooth.y) * joyAlpha;
+
+      if (targetMag <= 0.001 && Math.hypot(joySmooth.x, joySmooth.y) < 0.012) {
+        joySmooth.x = 0;
+        joySmooth.y = 0;
+      }
+
+      state.touchMoveX = joySmooth.x;
+      state.touchMoveY = joySmooth.y;
+
+      // 2. Leaky-integrator EMA smoothing for touch camera look & pinch zoom (conserves total angle)
+      const camPending = camPendingRef.current;
+      const pendingLookMag = Math.hypot(camPending.yaw, camPending.pitch);
+      if (pendingLookMag > 0) {
+        const camRate =
+          pendingLookMag > 0.06
+            ? TOUCH_INPUT_TUNING.cameraFlickSmoothRate
+            : isAiming
+              ? TOUCH_INPUT_TUNING.cameraAimSmoothRate
+              : TOUCH_INPUT_TUNING.cameraSmoothRate;
+        const camAlpha = 1 - Math.exp(-camRate * dt);
+
+        const stepYaw =
+          Math.abs(camPending.yaw) < 0.00008 ? camPending.yaw : camPending.yaw * camAlpha;
+        const stepPitch =
+          Math.abs(camPending.pitch) < 0.00008 ? camPending.pitch : camPending.pitch * camAlpha;
+
+        camPending.yaw -= stepYaw;
+        camPending.pitch -= stepPitch;
+        state.cameraDeltaYaw += stepYaw;
+        state.cameraDeltaPitch += stepPitch;
+      }
+
+      if (Math.abs(camPending.zoom) > 0) {
+        const zoomAlpha = 1 - Math.exp(-TOUCH_INPUT_TUNING.cameraZoomSmoothRate * dt);
+        const stepZoom =
+          Math.abs(camPending.zoom) < 0.0004 ? camPending.zoom : camPending.zoom * zoomAlpha;
+        camPending.zoom -= stepZoom;
+        state.cameraZoomDelta += stepZoom;
+      }
+
+      // 3. Decay idle micro-jitter residual so static thumb buzz never builds up across pauses
+      const gate = camMicroGateRef.current;
+      if (now - lastCamEventTimeRef.current > 24 && (gate.yaw !== 0 || gate.pitch !== 0)) {
+        const gateDecay = Math.exp(-18 * dt);
+        gate.yaw *= gateDecay;
+        gate.pitch *= gateDecay;
+        if (Math.hypot(gate.yaw, gate.pitch) < 0.00002) {
+          gate.yaw = 0;
+          gate.pitch = 0;
+        }
+      }
+
+      const hasMoreWork =
+        joyTarget.x !== 0 ||
+        joyTarget.y !== 0 ||
+        joySmooth.x !== 0 ||
+        joySmooth.y !== 0 ||
+        camPending.yaw !== 0 ||
+        camPending.pitch !== 0 ||
+        camPending.zoom !== 0 ||
+        gate.yaw !== 0 ||
+        gate.pitch !== 0;
+
+      if (hasMoreWork) {
+        smoothRafRef.current = requestAnimationFrame(tick);
+      } else {
+        smoothRafRef.current = null;
+        lastSmoothTimeRef.current = 0;
+      }
+    };
+
+    smoothRafRef.current = requestAnimationFrame(tick);
+  }, []);
+
+  useEffect(() => {
+    canSmoothRef.current = active && !paused;
+    if (!canSmoothRef.current) {
+      stopSmoothingLoop();
+    }
+    return () => {
+      stopSmoothingLoop();
+    };
+  }, [active, paused, stopSmoothingLoop]);
 
   const syncKeyboardAxes = useCallback(() => {
     const keys = keysRef.current;
@@ -130,12 +338,25 @@ export function useCrossDeviceInput({
     inputRef.current.kbdSprint = sprint;
   }, []);
 
-  const rmbAimRef = useRef(false);
-  const toggleAimRef = useRef(false);
-
   const resetAllInputs = useCallback(() => {
+    stopSmoothingLoop();
+    joyRawRef.current.x = 0;
+    joyRawRef.current.y = 0;
+    joyTargetRef.current.x = 0;
+    joyTargetRef.current.y = 0;
+    joySmoothRef.current.x = 0;
+    joySmoothRef.current.y = 0;
+    camMicroGateRef.current.yaw = 0;
+    camMicroGateRef.current.pitch = 0;
+    camPendingRef.current.yaw = 0;
+    camPendingRef.current.pitch = 0;
+    camPendingRef.current.zoom = 0;
+
     keysRef.current = {};
     mouseDragRef.current.active = false;
+    mouseDragRef.current.moved = false;
+    mouseDragRef.current.button = -1;
+    mouseDragRef.current.consumedBy3D = false;
     rmbAimRef.current = false;
     toggleAimRef.current = false;
     const state = inputRef.current;
@@ -158,7 +379,7 @@ export function useCrossDeviceInput({
     state.cameraDeltaYaw = 0;
     state.cameraDeltaPitch = 0;
     state.cameraZoomDelta = 0;
-  }, []);
+  }, [stopSmoothingLoop]);
 
   const noteSourceActivity = useCallback((kind: 'keyboard' | 'touch') => {
     const now = performance.now();
@@ -166,23 +387,56 @@ export function useCrossDeviceInput({
       lastActivityRef.current.kbdTime = now;
     } else {
       lastActivityRef.current.touchTime = now;
-      setHasTouchCapability(true);
+      if (!hasTouchRef.current) {
+        hasTouchRef.current = true;
+        setHasTouchCapability(true);
+      }
     }
 
     const kbdRecent = now - lastActivityRef.current.kbdTime < 4500;
     const touchRecent = now - lastActivityRef.current.touchTime < 4500;
-    setActiveSource(kbdRecent && touchRecent ? 'hybrid' : kind);
+    const nextSource: ActiveInputSource = kbdRecent && touchRecent ? 'hybrid' : kind;
+    if (activeSourceRef.current !== nextSource) {
+      activeSourceRef.current = nextSource;
+      setActiveSource(nextSource);
+    }
   }, []);
 
   const setTouchJoystick = useCallback(
     (x: number, y: number) => {
-      inputRef.current.touchMoveX = x;
-      inputRef.current.touchMoveY = y;
-      if (Math.abs(x) > 0.05 || Math.abs(y) > 0.05) {
+      joyRawRef.current.x = x;
+      joyRawRef.current.y = y;
+
+      const shaped = applyJoystickDeadzoneAndCurve(x, y, inputRef.current.aiming);
+      joyTargetRef.current.x = shaped.x;
+      joyTargetRef.current.y = shaped.y;
+
+      const targetMag = Math.hypot(shaped.x, shaped.y);
+      const smooth = joySmoothRef.current;
+      const smoothMag = Math.hypot(smooth.x, smooth.y);
+
+      // Zero-latency initial nudge from rest, and crisp zero-snap when released cleanly
+      if (targetMag > 0 && smoothMag === 0) {
+        smooth.x = shaped.x * 0.35;
+        smooth.y = shaped.y * 0.35;
+        inputRef.current.touchMoveX = smooth.x;
+        inputRef.current.touchMoveY = smooth.y;
+      } else if (x === 0 && y === 0 && smoothMag < 0.03) {
+        smooth.x = 0;
+        smooth.y = 0;
+        inputRef.current.touchMoveX = 0;
+        inputRef.current.touchMoveY = 0;
+      }
+
+      if (targetMag > 0) {
         noteSourceActivity('touch');
       }
+
+      if (targetMag > 0 || smooth.x !== 0 || smooth.y !== 0) {
+        ensureSmoothingLoop();
+      }
     },
-    [noteSourceActivity],
+    [ensureSmoothingLoop, noteSourceActivity],
   );
 
   const setTouchSprint = useCallback(
@@ -235,25 +489,66 @@ export function useCrossDeviceInput({
     inputRef.current.dodgeQueued = true;
   }, []);
 
-  const addCameraLook = useCallback((deltaYaw: number, deltaPitch: number) => {
-    inputRef.current.cameraDeltaYaw += deltaYaw;
-    inputRef.current.cameraDeltaPitch += deltaPitch;
-  }, []);
+  const addCameraLook = useCallback(
+    (deltaYaw: number, deltaPitch: number) => {
+      if (!Number.isFinite(deltaYaw) || !Number.isFinite(deltaPitch)) return;
+      lastCamEventTimeRef.current = performance.now();
 
-  const addCameraZoom = useCallback((deltaZoom: number) => {
-    inputRef.current.cameraZoomDelta += deltaZoom;
-  }, []);
+      // 2D radial micro-gate prevents axis-snapping while filtering capacitive finger tremor
+      const gate = camMicroGateRef.current;
+      gate.yaw += deltaYaw;
+      gate.pitch += deltaPitch;
+
+      const mag = Math.hypot(gate.yaw, gate.pitch);
+      const deadzone = TOUCH_INPUT_TUNING.cameraDeadzoneRad;
+      if (mag <= deadzone) {
+        ensureSmoothingLoop();
+        return;
+      }
+
+      // Soft-knee extraction + speed-adaptive precision curve (finer aim, crisp 180-deg flick)
+      const effectiveMag = mag - deadzone * 0.65;
+      const dirYaw = gate.yaw / mag;
+      const dirPitch = gate.pitch / mag;
+      gate.yaw = 0;
+      gate.pitch = 0;
+
+      const speedNorm = Math.min(1, effectiveMag / 0.055);
+      const isAiming = inputRef.current.aiming;
+      const precisionGain = isAiming
+        ? 0.62 + 0.3 * Math.pow(speedNorm, 1.35)
+        : 0.8 + 0.4 * Math.pow(speedNorm, 1.2);
+
+      const shapedMag = effectiveMag * precisionGain;
+      camPendingRef.current.yaw += dirYaw * shapedMag;
+      camPendingRef.current.pitch += dirPitch * shapedMag;
+      ensureSmoothingLoop();
+    },
+    [ensureSmoothingLoop],
+  );
+
+  const addCameraZoom = useCallback(
+    (deltaZoom: number) => {
+      if (!Number.isFinite(deltaZoom)) return;
+      if (Math.abs(deltaZoom) < TOUCH_INPUT_TUNING.cameraZoomDeadzone) return;
+      const sign = Math.sign(deltaZoom);
+      const effectiveZoom = (Math.abs(deltaZoom) - TOUCH_INPUT_TUNING.cameraZoomDeadzone) * sign;
+      camPendingRef.current.zoom += effectiveZoom;
+      ensureSmoothingLoop();
+    },
+    [ensureSmoothingLoop],
+  );
 
   // Viewport & orientation tracking + coarse pointer listener
   useEffect(() => {
     const handleViewportUpdate = () => {
       setViewport(readViewportMetrics());
-      resetAllInputs();
     };
 
     const media = window.matchMedia?.('(pointer: coarse)');
     const onMediaChange = (event: MediaQueryListEvent) => {
-      if (event.matches) {
+      if (event.matches && !hasTouchRef.current) {
+        hasTouchRef.current = true;
         setHasTouchCapability(true);
       }
     };
@@ -269,17 +564,53 @@ export function useCrossDeviceInput({
       window.visualViewport?.removeEventListener('resize', handleViewportUpdate);
       media?.removeEventListener?.('change', onMediaChange);
     };
-  }, [resetAllInputs]);
+  }, []);
 
-  // Prevent browser scroll/overscroll bounce on mobile/tablet while playing
+  // Track Pointer Lock safely + release pointer lock automatically whenever paused/menus open
   useEffect(() => {
-    if (!active) return;
+    const onLockChange = () => {
+      const locked = Boolean(document.pointerLockElement);
+      if (!locked && isPointerLocked) {
+        // Browser consumed Esc to unlock pointer; avoid opening Pause menu right after
+        suppressNextEscRef.current = true;
+        window.setTimeout(() => {
+          suppressNextEscRef.current = false;
+        }, 120);
+      }
+      setIsPointerLocked(locked);
+    };
+
+    const onLockError = () => {
+      setIsPointerLocked(false);
+    };
+
+    document.addEventListener('pointerlockchange', onLockChange);
+    document.addEventListener('pointerlockerror', onLockError);
+    return () => {
+      document.removeEventListener('pointerlockchange', onLockChange);
+      document.removeEventListener('pointerlockerror', onLockError);
+    };
+  }, [isPointerLocked]);
+
+  useEffect(() => {
+    if ((!active || paused || !canLookCamera) && document.pointerLockElement) {
+      try {
+        document.exitPointerLock?.();
+      } catch {
+        // Ignore sandbox restrictions
+      }
+    }
+  }, [active, paused, canLookCamera]);
+
+  // Prevent browser scroll/overscroll bounce on mobile/tablet while playing (never while paused/coding)
+  useEffect(() => {
+    if (!active || paused) return;
     const prevOverscroll = document.body.style.overscrollBehavior;
     document.body.style.overscrollBehavior = 'none';
     return () => {
       document.body.style.overscrollBehavior = prevOverscroll;
     };
-  }, [active]);
+  }, [active, paused]);
 
   // Escape pause handler (works anytime in explore mode, paused or active)
   useEffect(() => {
@@ -287,6 +618,10 @@ export function useCrossDeviceInput({
 
     const onPauseKey = (event: KeyboardEvent) => {
       if (event.code === 'Escape' && !event.repeat) {
+        if (suppressNextEscRef.current || document.pointerLockElement) {
+          suppressNextEscRef.current = false;
+          return;
+        }
         event.preventDefault();
         resetAllInputs();
         onTogglePause();
@@ -306,13 +641,17 @@ export function useCrossDeviceInput({
     }
   }, [active, paused, resetAllInputs]);
 
-  // Desktop keyboard, mouse orbit/zoom, and window focus safety
+  // Desktop keyboard, mouse orbit/pointer-lock/zoom, and window focus safety
   useEffect(() => {
     if (!active || paused) return;
     const mouseDrag = mouseDragRef.current;
 
     const onKeyDown = (event: KeyboardEvent) => {
-      if (event.target instanceof HTMLInputElement || event.target instanceof HTMLTextAreaElement) {
+      if (
+        event.target instanceof HTMLInputElement ||
+        event.target instanceof HTMLTextAreaElement ||
+        (event.target instanceof HTMLElement && event.target.isContentEditable)
+      ) {
         return;
       }
 
@@ -345,6 +684,7 @@ export function useCrossDeviceInput({
           'KeyR',
           'KeyC',
           'KeyV',
+          'KeyL',
           'ControlLeft',
           'ShiftLeft',
           'ShiftRight',
@@ -380,6 +720,25 @@ export function useCrossDeviceInput({
         toggleAimRef.current = !toggleAimRef.current;
         inputRef.current.aiming = toggleAimRef.current || rmbAimRef.current;
       }
+
+      // Optional L key toggles seamless Pointer-Lock Mouse Look on laptop/desktop
+      if (event.code === 'KeyL' && !event.repeat && canLookCamera) {
+        if (document.pointerLockElement) {
+          document.exitPointerLock?.();
+        } else {
+          const canvas = document.querySelector('canvas');
+          if (canvas && typeof canvas.requestPointerLock === 'function') {
+            try {
+              const maybePromise = canvas.requestPointerLock() as unknown as Promise<void> | undefined;
+              if (maybePromise && typeof maybePromise.catch === 'function') {
+                maybePromise.catch(() => {});
+              }
+            } catch {
+              // Sandbox does not allow pointer lock; drag-look remains active
+            }
+          }
+        }
+      }
     };
 
     const onKeyUp = (event: KeyboardEvent) => {
@@ -402,29 +761,61 @@ export function useCrossDeviceInput({
       const target = event.target as HTMLElement | null;
       if (target && target.closest('button, a, input, [data-hud-control="true"]')) return;
 
-      // Right mouse button = Hold Over-Shoulder Aim
+      const consumedBy3D = Boolean((event as PointerEvent & { __tlpConsumed?: boolean }).__tlpConsumed);
+
+      // Right mouse button = Hold Aim + allow smooth mouse movement to look/aim simultaneously
       if (event.button === 2) {
         rmbAimRef.current = true;
         inputRef.current.aiming = true;
+        mouseDrag.active = true;
+        mouseDrag.button = 2;
+        mouseDrag.startX = event.clientX;
+        mouseDrag.startY = event.clientY;
+        mouseDrag.lastX = event.clientX;
+        mouseDrag.lastY = event.clientY;
+        mouseDrag.moved = false;
+        mouseDrag.consumedBy3D = false;
         return;
       }
 
       if (event.button !== 0) return;
 
-      // Left-Click while Aiming = Fire Pulse Carbine; otherwise drag-orbit camera
-      if (inputRef.current.aiming) {
+      // In Pointer Lock mode, LMB fires immediately without dragging
+      if (document.pointerLockElement) {
         inputRef.current.fireQueued = true;
         inputRef.current.fireHeld = true;
         return;
       }
 
+      // Otherwise track start coordinates: dragging >= 5px smoothly orbits camera;
+      // quick click (< 5px) while aiming fires immediately or on release if not a 3D interaction.
+      if (inputRef.current.aiming && !consumedBy3D) {
+        inputRef.current.fireQueued = true;
+        inputRef.current.fireHeld = true;
+      }
+
       mouseDrag.active = true;
+      mouseDrag.button = 0;
+      mouseDrag.startX = event.clientX;
+      mouseDrag.startY = event.clientY;
       mouseDrag.lastX = event.clientX;
       mouseDrag.lastY = event.clientY;
+      mouseDrag.moved = false;
+      mouseDrag.consumedBy3D = consumedBy3D;
     };
 
     const onPointerMove = (event: PointerEvent) => {
       if (event.pointerType === 'touch' || !canLookCamera) return;
+
+      // Pointer Lock gives silky-smooth raw delta without needing to hold a mouse button
+      if (document.pointerLockElement) {
+        const dx = Math.max(-90, Math.min(90, event.movementX || 0));
+        const dy = Math.max(-90, Math.min(90, event.movementY || 0));
+        inputRef.current.cameraDeltaYaw -= dx * 0.0042;
+        inputRef.current.cameraDeltaPitch += dy * 0.0034;
+        inputRef.current.pointerActive = false;
+        return;
+      }
 
       const target = event.target as HTMLElement | null;
       const overHud = Boolean(
@@ -442,23 +833,55 @@ export function useCrossDeviceInput({
       }
 
       if (!mouseDrag.active) return;
-      const dx = event.clientX - mouseDrag.lastX;
-      const dy = event.clientY - mouseDrag.lastY;
+
+      const totalDrag = Math.hypot(
+        event.clientX - mouseDrag.startX,
+        event.clientY - mouseDrag.startY,
+      );
+      if (totalDrag >= 4) {
+        mouseDrag.moved = true;
+      }
+
+      const dx = Math.max(-60, Math.min(60, event.clientX - mouseDrag.lastX));
+      const dy = Math.max(-60, Math.min(60, event.clientY - mouseDrag.lastY));
       mouseDrag.lastX = event.clientX;
       mouseDrag.lastY = event.clientY;
 
-      inputRef.current.cameraDeltaYaw -= dx * 0.0058;
-      inputRef.current.cameraDeltaPitch += dy * 0.0046;
+      inputRef.current.cameraDeltaYaw -= dx * 0.0052;
+      inputRef.current.cameraDeltaPitch += dy * 0.0042;
     };
 
     const onPointerUp = (event: PointerEvent) => {
       if (event.pointerType !== 'touch') {
+        const consumedBy3D =
+          mouseDrag.consumedBy3D ||
+          Boolean((event as PointerEvent & { __tlpConsumed?: boolean }).__tlpConsumed);
+
         if (event.button === 2) {
           rmbAimRef.current = false;
           inputRef.current.aiming = toggleAimRef.current;
+          if (mouseDrag.button === 2) {
+            mouseDrag.active = false;
+          }
         }
         if (event.button === 0) {
-          mouseDrag.active = false;
+          // Quick Left-Click (< 4px drag, not clicking 3D interactable/HUD) fires Pulse Carbine directly!
+          if (
+            mouseDrag.active &&
+            mouseDrag.button === 0 &&
+            !mouseDrag.moved &&
+            !consumedBy3D &&
+            !inputRef.current.aiming &&
+            !document.pointerLockElement
+          ) {
+            const target = event.target as HTMLElement | null;
+            if (!target || !target.closest('button, a, input, [data-hud-control="true"]')) {
+              inputRef.current.fireQueued = true;
+            }
+          }
+          if (mouseDrag.button === 0 || !rmbAimRef.current) {
+            mouseDrag.active = false;
+          }
           if (!keysRef.current.KeyF) {
             inputRef.current.fireHeld = false;
           }
@@ -483,7 +906,14 @@ export function useCrossDeviceInput({
 
     const onWheel = (event: WheelEvent) => {
       if (!canLookCamera) return;
-      inputRef.current.cameraZoomDelta += event.deltaY * 0.005;
+      // Trackpad two-finger horizontal swipe rotates camera yaw smoothly; vertical wheel zooms
+      if (Math.abs(event.deltaX) > Math.abs(event.deltaY) * 1.2) {
+        const clampedX = Math.max(-80, Math.min(80, event.deltaX));
+        inputRef.current.cameraDeltaYaw -= clampedX * 0.0032;
+        return;
+      }
+      const clampedY = Math.max(-120, Math.min(120, event.deltaY));
+      inputRef.current.cameraZoomDelta += clampedY * 0.0045;
     };
 
     const onBlurOrHidden = () => {
@@ -519,8 +949,12 @@ export function useCrossDeviceInput({
     };
   }, [active, paused, canLookCamera, syncKeyboardAxes, resetAllInputs, noteSourceActivity]);
 
+  const hasFinePointer =
+    typeof window !== 'undefined' && (window.matchMedia?.('(pointer: fine)').matches ?? true);
   const showTouchControls =
-    inputPreference === 'touch' || (inputPreference === 'auto' && hasTouchCapability);
+    inputPreference === 'touch' ||
+    (inputPreference === 'auto' &&
+      (activeSource === 'touch' || (hasTouchCapability && !hasFinePointer)));
 
   return {
     inputRef,
@@ -530,6 +964,7 @@ export function useCrossDeviceInput({
     showTouchControls,
     activeSource,
     viewport,
+    isPointerLocked,
     setTouchJoystick,
     setTouchSprint,
     triggerJump,

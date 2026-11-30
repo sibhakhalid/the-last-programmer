@@ -194,34 +194,35 @@ else:
     orderInStage: 4,
     levelNumber: 21,
     title: 'For Loop & Range Scan',
-    topic: 'Stage 2 · Loops',
+    topic: 'Zone 04 · Northwest Conduit Gate',
     conceptTag: 'for & range()',
     difficulty: 'Intermediate',
+    crystalChapterId: 4,
     xpReward: 140,
     skillKey: 'controlFlow',
-    worldAction: 'boost_carbine_damage',
+    worldAction: 'extend_conduit_bridge',
     briefing:
-      'Boost the Pulse Carbine array: use a for loop with range(1, 6) to sum the numbers 1 through 5 into total_energy (expect 15).',
+      'A red laser barrier blocks the hidden Northwest Supply Vault. Run a cyclic harmonic check: use a for loop with range(1, 6) to sum 1 through 5 into total_energy (expect 15) to drop the fence and extend the catwalk bridge.',
     starterCode: `total_energy = 0\n\n# Loop i over range(1, 6) and add to total_energy\n\nprint("Total:", total_energy)\n`,
     hint: 'for i in range(1, 6): total_energy += i',
     explanation: 'range(start, stop) generates integers from start up to stop - 1.',
     conceptIntro: 'for loops iterate cleanly over sequences and numeric ranges.',
-    whyItMatters: 'Scanning sensor banks, frames, and data batches all use for loops.',
+    whyItMatters: 'Scanning sensor banks, frames, and security frequencies all use for loops.',
     simpleExplanation: 'Visit numbers 1, 2, 3, 4, 5 one by one and add each to total_energy.',
     syntax: 'for i in range(1, 6):\n    total_energy += i',
     exampleCode: 's = 0\nfor k in range(1, 4):\n    s += k\nprint(s)',
-    realWorldUse: 'Batch analytics and frame simulations run deterministic for loops.',
+    realWorldUse: 'Batch analytics and automated bridge interlocks run deterministic for loops.',
     solutionCode: `total_energy = 0\nfor i in range(1, 6):\n    total_energy += i\nprint("Total:", total_energy)`,
     validationCode: `
 te = globals().get("total_energy")
 if "for " in _tlp_user_code and "range(" in _tlp_user_code and te == 15:
     __tlp_passed = True
-    __tlp_feedback = "Carbine core overclocked! total_energy = 15 (+10 Pulse Damage)."
+    __tlp_feedback = "Laser barrier dropped & catwalk bridge extended into the NW Supply Vault!"
 else:
     __tlp_passed = False
     __tlp_feedback = f"Expected total_energy == 15 using for + range(), got {te!r}."
 `,
-    successMessage: 'Carbine energy array overclocked (+10 DMG).',
+    successMessage: 'Laser barrier deactivated and catwalk bridge extended.',
   }),
   makeLesson({
     id: 's2-m5',
@@ -300,19 +301,21 @@ else:
     orderInStage: 2,
     levelNumber: 24,
     title: 'Lists & Slicing',
-    topic: 'Stage 3 · Data Structures',
+    topic: 'Zone 05 · Courtyard Robotics Mainframe',
     conceptTag: 'Lists & Slicing',
     difficulty: 'Intermediate',
+    crystalChapterId: 5,
+    worldAction: 'reboot_courtyard_allies',
     xpReward: 150,
     skillKey: 'dataStructures',
     briefing:
-      'Given nodes = ["N1", "N2", "N3", "N4"], append "N5" and slice the middle three items (indices 1..3) into priority_nodes.',
+      'Three fallen maintenance robots in the Courtyard wait for a boot sequence. Append "N5" to nodes = ["N1", "N2", "N3", "N4"] and slice indices 1:4 into priority_nodes to power all 3 units back upright.',
     starterCode: `nodes = ["N1", "N2", "N3", "N4"]\n# Append "N5" and slice indices 1:4 into priority_nodes\npriority_nodes = []\nprint(priority_nodes)\n`,
     hint: 'nodes.append("N5") then priority_nodes = nodes[1:4].',
     explanation:
       'Lists are mutable ordered collections; slice syntax list[start:end] extracts sublists.',
     conceptIntro: 'Lists store ordered items you can grow, sort, and slice.',
-    whyItMatters: 'Inventories, enemy waves, and mission queues are managed as lists.',
+    whyItMatters: 'Inventories, robot squads, and mission queues are managed as lists.',
     simpleExplanation: 'Add "N5" to the end, then take elements 1, 2, and 3.',
     syntax: 'items.append("N5")\nsub = items[1:4]',
     exampleCode: 'a = [10, 20, 30, 40]\na.append(50)\nprint(a[1:4])',
@@ -322,12 +325,12 @@ else:
 pn = globals().get("priority_nodes")
 if pn == ["N2", "N3", "N4"]:
     __tlp_passed = True
-    __tlp_feedback = "List mutation & slicing verified: ['N2', 'N3', 'N4']."
+    __tlp_feedback = "Courtyard Robotics Bay restored: all 3 maintenance bots stand upright!"
 else:
     __tlp_passed = False
     __tlp_feedback = f"Expected ['N2', 'N3', 'N4'], got {pn!r}."
 `,
-    successMessage: 'Node priority slice verified.',
+    successMessage: 'Fallen Courtyard maintenance robots rebooted upright.',
   }),
   makeLesson({
     id: 's3-m3',
@@ -514,13 +517,15 @@ else:
     orderInStage: 1,
     levelNumber: 30,
     title: 'Exception Guard (try/except)',
-    topic: 'Stage 5 · Resilience',
+    topic: 'Zone 08 · East Boulevard Steam Relay',
     conceptTag: 'try / except',
     difficulty: 'Intermediate',
+    crystalChapterId: 8,
+    worldAction: 'cool_east_vents',
     xpReward: 200,
     skillKey: 'architecture',
     briefing:
-      'Write safe_divide(a, b) using try/except ZeroDivisionError so valid divisions return a / b and division by 0 returns "ERR_ZERO".',
+      'Superheated steam vents on East Boulevard crash every time valve flow hits zero. Write safe_divide(a, b) with try/except ZeroDivisionError returning a / b normally or "ERR_ZERO" when b == 0 to vent and cool the rupture.',
     starterCode: `def safe_divide(a, b):\n    # Use try / except ZeroDivisionError\n    pass\n\nprint(safe_divide(10, 2), safe_divide(10, 0))\n`,
     hint: 'try: return a / b except ZeroDivisionError: return "ERR_ZERO"',
     explanation: 'try/except prevents crashes when invalid runtime inputs occur.',
@@ -536,12 +541,12 @@ else:
 fn = globals().get("safe_divide")
 if "try:" in _tlp_user_code and callable(fn) and fn(10, 2) == 5 and fn(10, 0) == "ERR_ZERO":
     __tlp_passed = True
-    __tlp_feedback = "ZeroDivisionError safeguard verified."
+    __tlp_feedback = "ZeroDivisionError safeguard active — East steam rupture cooled & streetlights lit!"
 else:
     __tlp_passed = False
     __tlp_feedback = "Use try/except ZeroDivisionError returning a/b or 'ERR_ZERO'."
 `,
-    successMessage: 'Exception shield armed.',
+    successMessage: 'East thermal steam rupture cooled and grid stabilized.',
   }),
   makeLesson({
     id: 's5-m2',
@@ -622,19 +627,21 @@ else:
     orderInStage: 1,
     levelNumber: 33,
     title: 'OOP: Class & __init__',
-    topic: 'Stage 6 · Rise of OOP',
+    topic: 'Zone 09 · Southeast Defense Bastion',
     conceptTag: 'Classes & Objects',
     difficulty: 'Intermediate',
+    crystalChapterId: 9,
+    worldAction: 'deploy_oop_defense_tower',
     xpReward: 230,
     skillKey: 'architecture',
     briefing:
-      'Create class Turret with __init__(self, name, ammo=10) storing self.name and self.ammo, plus method fire(self) that reduces ammo by 1 (if > 0) and returns self.ammo.',
+      'Deploy the Southeast Plasma Defense Tower using an Object-Oriented blueprint. Create class Turret with __init__(self, name, ammo=10) storing self.name and self.ammo, plus fire(self) reducing ammo by 1 (if > 0) and returning self.ammo.',
     starterCode: `class Turret:\n    def __init__(self, name, ammo=10):\n        pass\n\n    def fire(self):\n        pass\n\nt = Turret("Alpha", 5)\nprint(t.fire())\n`,
     hint: 'Store self.name = name and self.ammo = ammo; in fire(), decrement if self.ammo > 0 and return self.ammo.',
     explanation:
       'Classes bundle data attributes (self.ammo) and behavior methods (fire) in one blueprint.',
     conceptIntro: 'Object-Oriented Programming models real game units as self-contained objects.',
-    whyItMatters: 'Drones, weapons, players, and inventory items scale cleanly with classes.',
+    whyItMatters: 'Drones, turrets, weapons, and inventory items scale cleanly with classes.',
     simpleExplanation: '__init__ sets up attributes on self; methods read and update self.',
     syntax: 'class Turret:\n    def __init__(self, name):\n        self.name = name',
     exampleCode: 'class Bot:\n    def __init__(self, hp):\n        self.hp = hp',
@@ -649,7 +656,7 @@ if isinstance(T, type):
     a3 = inst.fire()
     if inst.name == "Alpha" and a1 == 1 and a2 == 0 and a3 == 0:
         __tlp_passed = True
-        __tlp_feedback = "OOP Turret class & fire() method verified."
+        __tlp_feedback = "OOP Turret blueprint compiled — twin plasma defense cannons deploying!"
     else:
         __tlp_passed = False
         __tlp_feedback = f"Unexpected turret ammo sequence: {a1}, {a2}, {a3}."
@@ -657,7 +664,7 @@ else:
     __tlp_passed = False
     __tlp_feedback = "Define class Turret."
 `,
-    successMessage: 'OOP Turret blueprint compiled.',
+    successMessage: 'OOP Defense Tower deployed and armed.',
   }),
   makeLesson({
     id: 's6-m2',

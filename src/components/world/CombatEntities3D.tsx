@@ -19,6 +19,7 @@ interface CombatEntities3DProps {
   enemiesRef: RefObject<EnemyUnitState[]>;
   lootRef: RefObject<LootDropState[]>;
   unlockedChapters: number[];
+  completedChapters: number[];
   paused: boolean;
 }
 
@@ -31,6 +32,7 @@ export function CombatEntities3D({
   enemiesRef,
   lootRef,
   unlockedChapters,
+  completedChapters,
   paused,
 }: CombatEntities3DProps) {
   const boltRefs = useRef<(THREE.Group | null)[]>([]);
@@ -44,8 +46,8 @@ export function CombatEntities3D({
   const enemyShieldRefs = useRef<(THREE.Mesh | null)[]>([]);
   const lootGroupRefs = useRef<(THREE.Group | null)[]>([]);
   const lootMeshRefs = useRef<(THREE.Mesh | null)[]>([]);
-  const hazardRingRef = useRef<THREE.Mesh>(null);
-  const hazardCoreRef = useRef<THREE.Mesh>(null);
+  const hazardRingRefs = useRef<(THREE.Mesh | null)[]>([]);
+  const hazardCoreRefs = useRef<(THREE.Mesh | null)[]>([]);
 
   const mats = useMemo(() => {
     return {
@@ -187,7 +189,7 @@ export function CombatEntities3D({
       }
     }
 
-    // 3. Campaign Enemy AI Units (progressively spawned per unlocked chapter)
+    // 3. Campaign Enemy AI Units (progressively spawned on proximity ambush)
     const enemies = enemiesRef.current;
     for (let i = 0; i < enemies.length; i++) {
       const enemy = enemies[i];
@@ -197,10 +199,13 @@ export function CombatEntities3D({
       const shieldMesh = enemyShieldRefs.current[i];
       if (!grp) continue;
 
-      const visible = !enemy.defeated && unlockedChapters.includes(enemy.chapterId);
+      const visible =
+        !enemy.defeated && enemy.ambushTriggered && unlockedChapters.includes(enemy.chapterId);
       grp.visible = visible;
       if (!visible) continue;
 
+      const warpScale = Math.max(0.08, enemy.spawnProgress);
+      grp.scale.setScalar(warpScale);
       const hoverOffset =
         enemy.kind === 'drone' && !paused ? Math.sin(t * 3.6 + i * 1.3) * 0.12 : 0;
       grp.position.set(enemy.x, enemy.y + hoverOffset, enemy.z);
@@ -255,15 +260,21 @@ export function CombatEntities3D({
       }
     }
 
-    // 5. Hazard Conduit Animation
-    if (hazardRingRef.current && !paused) {
-      const pulse = 0.94 + Math.sin(t * 5.2) * 0.07;
-      hazardRingRef.current.scale.set(pulse, pulse, 1);
-      hazardRingRef.current.rotation.z = -t * 0.85;
-    }
-    if (hazardCoreRef.current && !paused) {
-      hazardCoreRef.current.rotation.y = t * 3.4;
-      hazardCoreRef.current.position.y = 0.95 + Math.sin(t * 6) * 0.1;
+    // 5. Hazard Conduits & Ruptured Steam Vents
+    if (!paused) {
+      for (let i = 0; i < PHASE_A_HAZARD_ZONES.length; i++) {
+        const ring = hazardRingRefs.current[i];
+        const core = hazardCoreRefs.current[i];
+        if (ring) {
+          const pulse = 0.94 + Math.sin(t * 5.2 + i) * 0.07;
+          ring.scale.set(pulse, pulse, 1);
+          ring.rotation.z = -t * 0.85;
+        }
+        if (core) {
+          core.rotation.y = t * 3.4 + i;
+          core.position.y = 0.95 + Math.sin(t * 6 + i) * 0.12;
+        }
+      }
     }
   });
 
@@ -461,18 +472,29 @@ export function CombatEntities3D({
         </group>
       ))}
 
-      {/* Substation Broken Conduit Hazard (only visible once Chapter 2 unlocks) */}
-      {PHASE_A_HAZARD_ZONES.filter((hz) => unlockedChapters.includes(hz.chapterId)).map(
-        (hazard) => (
-          <group key={hazard.id} position={[hazard.x, hazard.y, hazard.z]}>
+      {/* Environmental Hazard Zones (shut down once corresponding Zone is repaired) */}
+      {PHASE_A_HAZARD_ZONES.map((hazard, idx) => {
+        const activeHazard =
+          unlockedChapters.includes(hazard.chapterId) &&
+          !completedChapters.includes(hazard.chapterId);
+        return (
+          <group key={hazard.id} position={[hazard.x, hazard.y, hazard.z]} visible={activeHazard}>
             <mesh position={[0, 0.25, 0]} material={mats.pylonBody} castShadow>
               <cylinderGeometry args={[0.34, 0.44, 0.5, 8]} />
             </mesh>
-            <mesh ref={hazardCoreRef} position={[0, 0.95, 0]} material={mats.hazardCore}>
+            <mesh
+              ref={(el) => {
+                hazardCoreRefs.current[idx] = el;
+              }}
+              position={[0, 0.95, 0]}
+              material={mats.hazardCore}
+            >
               <octahedronGeometry args={[0.32, 0]} />
             </mesh>
             <mesh
-              ref={hazardRingRef}
+              ref={(el) => {
+                hazardRingRefs.current[idx] = el;
+              }}
               position={[0, 0.06, 0]}
               rotation={[-Math.PI / 2, 0, 0]}
               material={mats.hazardRing}
@@ -480,8 +502,8 @@ export function CombatEntities3D({
               <ringGeometry args={[hazard.radius - 0.18, hazard.radius, 32]} />
             </mesh>
           </group>
-        ),
-      )}
+        );
+      })}
     </group>
   );
 }

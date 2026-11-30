@@ -7,14 +7,15 @@ export const LEVEL1_FOUNDATIONS_LESSONS: PythonMissionLesson[] = [
     orderInStage: 1,
     levelNumber: 1,
     title: 'Your First Signal: print()',
-    topic: '1.1 · Programming, Python & print()',
+    topic: 'Zone 01 · Damaged SOS Relay Beacon',
     conceptTag: 'Python Execution & print()',
     difficulty: 'Beginner',
     crystalChapterId: 1,
+    worldAction: 'unlock_pulse_carbine',
     skillKey: 'syntax',
     xpReward: 60,
     briefing:
-      'Welcome! You have never needed to code before today. Broadcast Sector 01’s very first wake signal by printing the exact text SYSTEM ONLINE using Python’s print() command.',
+      'An emergency SOS Relay Beacon lies silent in the rubble ahead. Boot its transmitter and arm your Pulse Carbine by printing the exact text SYSTEM ONLINE using Python print().',
     starterCode: `# Lines starting with # are notes for humans.\n# Replace ... below with SYSTEM ONLINE\nprint("...")\n`,
     hint: 'Change "..." inside print("...") to "SYSTEM ONLINE" using capital letters.',
     explanation:

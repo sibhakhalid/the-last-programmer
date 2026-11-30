@@ -153,7 +153,7 @@ export const TRANSLATIONS: Record<LanguageCode, TranslationPack> = {
     },
     chapters: {
       title: 'Year 2095 Campaign',
-      subtitle: 'Six interconnected restoration chapters across Sector 01.',
+      subtitle: 'Ten progressive Python & restoration chapters across Sector 01.',
       playChapter: 'Deploy',
       replayChapter: 'Replay',
       lockedLabel: 'Locked',
@@ -180,9 +180,9 @@ export const TRANSLATIONS: Record<LanguageCode, TranslationPack> = {
         'Explore Sector 01, talk to survivors, and write real Python to restore civilization.',
       desktopHeading: 'Desktop Controls',
       touchHeading: 'Mobile & Tablet Controls',
-      missionHeading: 'Data Crystal Missions & 5-Strike Rule',
+      missionHeading: 'Survival Loop & Field Overrides',
       missionBody:
-        'Follow the top compass beam to each level’s glowing Data Crystal. Walk up and click the Crystal (or press E / USE) to open the Python terminal screen. Up to 4 wrong code attempts trigger warnings; 5 incorrect attempts fail the mission so you can retry cleanly.',
+        'Explore Sector 01 toward each emergency signal. Survive enemy ambushes, inspect damaged towers, gates, or bridges (Click or press E / USE), and solve one contextual Python challenge to watch the world physically repair and unlock new paths. 5 failed submissions trigger a clean retry.',
     },
     credits: {
       title: 'Credits',
@@ -290,7 +290,7 @@ export const TRANSLATIONS: Record<LanguageCode, TranslationPack> = {
     },
     chapters: {
       title: 'Campaña Año 2095',
-      subtitle: 'Seis capítulos de restauración conectados en el Sector 01.',
+      subtitle: 'Diez capítulos progresivos de Python y restauración en el Sector 01.',
       playChapter: 'Iniciar',
       replayChapter: 'Repetir',
       lockedLabel: 'Bloqueado',
@@ -316,9 +316,9 @@ export const TRANSLATIONS: Record<LanguageCode, TranslationPack> = {
       subtitle: 'Explora el Sector 01, habla con supervivientes y programa Python real.',
       desktopHeading: 'Controles de Escritorio',
       touchHeading: 'Controles Táctiles',
-      missionHeading: 'Misiones de Cristal y Regla de 5 Fallos',
+      missionHeading: 'Supervivencia y Código en el Mundo',
       missionBody:
-        'Sigue el haz hacia el Cristal de Datos de cada nivel. Acércate y haz clic en el Cristal (o pulsa E / USE) para abrir la pantalla de Python. Los errores 1 a 4 muestran advertencias; 5 intentos fallidos activan Misión Fallida.',
+        'Explora el Sector 01 siguiendo cada señal de emergencia. Sobrevive a las emboscadas, interactúa con torres, puertas o puentes dañados (Clic o pulsa E / USE) y resuelve un reto Python para ver cómo reacciona el mundo en tiempo real. 5 fallos activan un reintento.',
     },
     credits: {
       title: 'Créditos',

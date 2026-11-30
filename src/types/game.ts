@@ -60,12 +60,28 @@ export interface PythonRunResult {
   durationMs: number;
 }
 
+export type StructureKind =
+  | 'beacon'
+  | 'powerTower'
+  | 'gateConsole'
+  | 'laserBridge'
+  | 'mainframe'
+  | 'watchtower'
+  | 'vaultPylon'
+  | 'steamRelay'
+  | 'defenseTower'
+  | 'coreSpire';
+
 export interface StoryChapterDef {
   id: number;
   title: string;
   subtitle: string;
   locationLabel: string;
   summary: string;
+  structureKind: StructureKind;
+  requiresCombatClear?: boolean;
+  ambushHeadline?: string;
+  worldReactionText: string;
   npc: {
     id: string;
     name: string;
@@ -87,10 +103,11 @@ export interface StoryChapterDef {
     label: string;
     position: [number, number, number];
     lessonId: string;
+    lessonIds: string[];
   };
   rewardItemId: string;
   xpReward: number;
-  unlocksDoor?: 'security-gate' | 'underground-hatch';
+  unlocksDoor?: 'security-gate' | 'conduit-bridge' | 'underground-hatch';
 }
 
 export interface MissionHistoryEntry {
@@ -112,7 +129,7 @@ export interface SavedGameState {
   checksum: string;
   hasActiveSave: boolean;
   playerName: string;
-  currentChapter: number; // 1..6
+  currentChapter: number; // 1..10
   unlockedChapters: number[];
   completedChapters: number[];
   collectedClueIds: string[];

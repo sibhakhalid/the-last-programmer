@@ -15,6 +15,7 @@ import { getLevelFromXp } from '../../config/progressionConfig';
 import { getLessonById } from '../../config/pythonCurriculum';
 import {
   getChapterById,
+  getNextLessonForChapter,
   ITEM_CATALOG,
   SECTOR01_BONUS_SUPPLIES,
   STORY_CHAPTERS,
@@ -27,6 +28,7 @@ interface MissionLogModalProps {
   t: TranslationPack;
   saveState: SavedGameState;
   playerPos: [number, number];
+  combatLockedChapters?: number[];
   onHackActiveCrystal?: (chapterId: number) => void;
   onClose: () => void;
 }
@@ -36,19 +38,24 @@ export function MissionLogModal({
   t,
   saveState,
   playerPos,
+  combatLockedChapters = [],
   onHackActiveCrystal,
   onClose,
 }: MissionLogModalProps) {
   if (!open) return null;
 
   const activeChapter = getChapterById(saveState.currentChapter);
-  const activeLesson = getLessonById(activeChapter.terminal.lessonId);
+  const currentLessonId = getNextLessonForChapter(activeChapter, saveState.completedPythonLevels);
+  const activeLesson = getLessonById(currentLessonId);
   const activeGifts = getCrystalGiftRewards(activeChapter.id, activeLesson.xpReward);
   const rewardItem = ITEM_CATALOG[activeChapter.rewardItemId];
   const levelInfo = getLevelFromXp(saveState.xp);
 
   const isActiveChapterDone = saveState.completedChapters.includes(activeChapter.id);
   const isClueCollected = saveState.collectedClueIds.includes(activeChapter.clue.id);
+  const isCombatLocked = Boolean(
+    activeChapter.requiresCombatClear && combatLockedChapters.includes(activeChapter.id),
+  );
 
   const distToCrystal = Math.round(
     Math.hypot(
@@ -179,7 +186,8 @@ export function MissionLogModal({
               <div>
                 <div className="flex flex-wrap items-center gap-2">
                   <span className="bg-[#D95D24] px-2 py-0.5 font-mono-tech text-[10px] font-bold tracking-wider text-[#07080A] uppercase">
-                    Level 0{activeChapter.id} / 0{STORY_CHAPTERS.length}
+                    Zone {String(activeChapter.id).padStart(2, '0')} /{' '}
+                    {String(STORY_CHAPTERS.length).padStart(2, '0')}
                   </span>
                   <span className="font-mono-tech text-[11px] text-[#9CA5B4]">
                     {activeChapter.locationLabel}
@@ -195,10 +203,16 @@ export function MissionLogModal({
                   className={`inline-block border px-2.5 py-1 font-mono-tech text-[10px] uppercase ${
                     isActiveChapterDone
                       ? 'border-[#3BB2A8]/60 bg-[#0D1E1D] text-[#7FE0D6]'
-                      : 'border-[#EA7338]/60 bg-[#1B130E] text-[#EA7338]'
+                      : isCombatLocked
+                        ? 'border-[#EF4444]/60 bg-[#231012] text-[#FCA5A5]'
+                        : 'border-[#EA7338]/60 bg-[#1B130E] text-[#EA7338]'
                   }`}
                 >
-                  {isActiveChapterDone ? t.missionLog.statusCleared : t.missionLog.statusActive}
+                  {isActiveChapterDone
+                    ? t.missionLog.statusCleared
+                    : isCombatLocked
+                      ? 'Ambush Active'
+                      : t.missionLog.statusActive}
                 </span>
                 <p className="mt-1 font-mono-tech text-[10px] text-[#9CA5B4]">
                   +{activeChapter.xpReward} XP
@@ -217,38 +231,49 @@ export function MissionLogModal({
                 {t.missionLog.activeObjectives}
               </p>
 
-              {/* 1. Primary Crystal Objective */}
+              {/* 1. Primary Structure Override */}
               <div className="flex flex-col gap-2 border border-[#242B37] bg-[#0B0E14] p-3 sm:flex-row sm:items-center sm:justify-between">
                 <div className="flex items-start gap-2.5">
                   {isActiveChapterDone ? (
                     <CheckCircle2 className="mt-0.5 h-4 w-4 shrink-0 text-[#3BB2A8]" />
+                  ) : isCombatLocked ? (
+                    <ShieldAlert className="mt-0.5 h-4 w-4 shrink-0 text-[#EF4444]" />
                   ) : (
                     <Sparkles className="mt-0.5 h-4 w-4 shrink-0 text-[#EA7338]" />
                   )}
                   <div>
                     <p className="text-xs font-semibold text-[#F4F6F9]">
-                      {activeChapter.terminal.label} · 1 Crystal Task
+                      {activeChapter.terminal.label} · {activeLesson.conceptTag}
                     </p>
                     <p className="mt-0.5 text-[11px] text-[#9CA5B4]">
                       {isActiveChapterDone
-                        ? 'Data Crystal restored and validated.'
-                        : `${distToCrystal}m away · Click the glowing Crystal or press E to open Python Terminal`}
+                        ? 'Structure restored and operating online.'
+                        : isCombatLocked
+                          ? `${activeChapter.ambushHeadline || 'Ambush Detected'} — Defeat nearby enemies to unlock (${distToCrystal}m away)`
+                          : `${distToCrystal}m away · Approach & click structure (or press E) to run Python override`}
                     </p>
                   </div>
                 </div>
 
                 {!isActiveChapterDone && inCrystalRange && onHackActiveCrystal ? (
-                  <button
-                    type="button"
-                    onClick={() => {
-                      soundEngine.playUiClick();
-                      onClose();
-                      onHackActiveCrystal(activeChapter.id);
-                    }}
-                    className="min-h-[36px] shrink-0 bg-[#D95D24] px-3 py-1.5 font-mono-tech text-[11px] font-bold text-[#07080A] hover:bg-[#EA7338] whitespace-nowrap"
-                  >
-                    Hack Crystal
-                  </button>
+                  isCombatLocked ? (
+                    <span className="inline-flex items-center gap-1 self-start sm:self-center border border-[#EF4444]/50 bg-[#231012] px-2.5 py-1 font-mono-tech text-[10px] text-[#FCA5A5] whitespace-nowrap">
+                      <ShieldAlert className="h-3 w-3" aria-hidden="true" />
+                      Clear Ambush First
+                    </span>
+                  ) : (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        soundEngine.playUiClick();
+                        onClose();
+                        onHackActiveCrystal(activeChapter.id);
+                      }}
+                      className="min-h-[36px] shrink-0 bg-[#D95D24] px-3 py-1.5 font-mono-tech text-[11px] font-bold text-[#07080A] hover:bg-[#EA7338] whitespace-nowrap"
+                    >
+                      Override Structure
+                    </button>
+                  )
                 ) : (
                   <span className="inline-flex items-center gap-1 self-start sm:self-center font-mono-tech text-[10px] text-[#EA7338] whitespace-nowrap">
                     <Compass className="h-3 w-3" aria-hidden="true" />
@@ -318,9 +343,12 @@ export function MissionLogModal({
 
               <div className="mt-3 rounded border border-[#2B5954]/70 bg-[#0B1716] px-3 py-2">
                 <p className="font-mono-tech text-[10px] tracking-wider text-[#7FE0D6] uppercase">
-                  Crystal Completion Gifts
+                  World Reaction &amp; Rewards
                 </p>
-                <div className="mt-1 flex flex-wrap gap-1.5">
+                <p className="mt-1 text-[11px] leading-relaxed text-[#D8F5F0]">
+                  {activeChapter.worldReactionText}
+                </p>
+                <div className="mt-1.5 flex flex-wrap gap-1.5">
                   {activeGifts.map((gift, idx) => (
                     <span
                       key={idx}
@@ -341,14 +369,16 @@ export function MissionLogModal({
                   <span className="font-mono-tech text-[10px] text-[#7FE0D6] uppercase">
                     {activeChapter.unlocksDoor === 'security-gate'
                       ? 'Unlocks Northern Security Gate'
-                      : 'Unlocks Underground Lab Hatch'}
+                      : activeChapter.unlocksDoor === 'conduit-bridge'
+                        ? 'Unlocks NW Supply Vault & Bridge'
+                        : 'Unlocks Underground Lab Hatch'}
                   </span>
                 )}
               </div>
             </div>
           </section>
 
-          {/* All 6 Campaign Levels */}
+          {/* All 10 Adventure Zones */}
           <section aria-label={t.missionLog.campaignOverview}>
             <p className="mb-2.5 font-mono-tech text-[11px] tracking-[0.14em] text-[#9CA5B4] uppercase">
               {t.missionLog.campaignOverview}
@@ -375,7 +405,7 @@ export function MissionLogModal({
                   >
                     <div className="flex items-center justify-between gap-2">
                       <span className="font-mono-tech text-[10px] text-[#EA7338]">
-                        LEVEL 0{ch.id} · {ch.locationLabel}
+                        ZONE {String(ch.id).padStart(2, '0')} · {ch.locationLabel}
                       </span>
                       <span className="inline-flex items-center gap-1 font-mono-tech text-[10px] uppercase">
                         {done ? (

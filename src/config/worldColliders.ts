@@ -34,6 +34,18 @@ export const SECURITY_GATE_COLLIDER: AabbCollider = {
   maxZ: -13.8,
 };
 
+/**
+ * Dynamic Laser Barrier collider sealing the Northwest Hidden Supply Alcove
+ * until Chapter 4 ("The Loop Conduit") extends the catwalk bridge and drops the lasers.
+ */
+export const CONDUIT_BARRIER_COLLIDER: AabbCollider = {
+  id: 'nw-conduit-laser-barrier',
+  minX: -19.2,
+  maxX: -14.2,
+  minZ: -29.4,
+  maxZ: -28.6,
+};
+
 export const STATIC_BOX_COLLIDERS: AabbCollider[] = [
   // Damaged Towers (with plinth padding)
   { id: 'tower-nw', minX: -21.8, maxX: -10.2, minZ: -21.2, maxZ: -10.8 },
@@ -66,6 +78,10 @@ export const STATIC_BOX_COLLIDERS: AabbCollider[] = [
   // Northern Sector Security Perimeter Wing Walls (flanking the Security Gate so player uses the Gate!)
   { id: 'gate-wall-west', minX: -10.5, maxX: -5.4, minZ: -15.3, maxZ: -13.7 },
   { id: 'gate-wall-east', minX: 5.4, maxX: 10.8, minZ: -15.3, maxZ: -13.7 },
+
+  // Northwest Hidden Supply Alcove enclosure walls (open on +Z through the Laser Gate at z = -29)
+  { id: 'nw-vault-wall-e', minX: -14.3, maxX: -13.7, minZ: -34.0, maxZ: -28.8 },
+  { id: 'nw-vault-wall-n', minX: -19.3, maxX: -13.7, minZ: -34.2, maxZ: -33.5 },
 ];
 
 export const STATIC_CIRCLE_COLLIDERS: CircleCollider[] = [
@@ -160,6 +176,7 @@ export function resolvePlayerCollisions(
   nextZ: number,
   playerRadius = 0.45,
   securityGateUnlocked = false,
+  conduitBridgeUnlocked = false,
 ): { x: number; z: number; hitBoundary: boolean } {
   let x = nextX;
   let z = nextZ;
@@ -170,6 +187,10 @@ export function resolvePlayerCollisions(
 
   if (!securityGateUnlocked) {
     [x, z] = pushOutBox(x, z, SECURITY_GATE_COLLIDER, playerRadius);
+  }
+
+  if (!conduitBridgeUnlocked) {
+    [x, z] = pushOutBox(x, z, CONDUIT_BARRIER_COLLIDER, playerRadius);
   }
 
   for (let i = 0; i < STATIC_CIRCLE_COLLIDERS.length; i++) {

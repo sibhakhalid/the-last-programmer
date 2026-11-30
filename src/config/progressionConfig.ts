@@ -101,13 +101,13 @@ export const ACHIEVEMENTS: AchievementDef[] = [
   {
     id: 'ach-robot-whisperer',
     title: 'Silicon Shepherd',
-    description: 'Reboot the three lost courtyard robots in Chapter 4.',
+    description: 'Reboot the three lost courtyard robots in Chapter 6.',
     xpBonus: 80,
   },
   {
     id: 'ach-vault-breaker',
     title: 'Archivist’s Cipher',
-    description: 'Unseal the Underground Lab hatch using Python dictionaries.',
+    description: 'Unseal the Underground Lab hatch using Python dictionaries in Chapter 7.',
     xpBonus: 90,
   },
   {
@@ -119,13 +119,13 @@ export const ACHIEVEMENTS: AchievementDef[] = [
   {
     id: 'ach-python-scholar',
     title: 'Ten-Level Master',
-    description: 'Complete all 10 levels in the interactive Python Curriculum Lab.',
+    description: 'Complete all lessons in the interactive Python Curriculum Lab.',
     xpBonus: 200,
   },
   {
     id: 'ach-last-programmer',
     title: 'The Last Programmer',
-    description: 'Restore the Central Core in Chapter 6 and reconnect humanity.',
+    description: 'Restore the Central Core in Chapter 10 and reconnect humanity.',
     xpBonus: 250,
   },
 ];
@@ -144,11 +144,11 @@ export function evaluateNewAchievements(state: SavedGameState): AchievementDef[]
   check('ach-first-signal', state.completedChapters.includes(1));
   check('ach-power-restored', state.completedChapters.includes(2));
   check('ach-gatekeeper', state.completedChapters.includes(3));
-  check('ach-robot-whisperer', state.completedChapters.includes(4));
-  check('ach-vault-breaker', state.completedChapters.includes(5));
+  check('ach-robot-whisperer', state.completedChapters.includes(6));
+  check('ach-vault-breaker', state.completedChapters.includes(7));
   check('ach-clue-hunter', state.collectedClueIds.length >= 3);
   check('ach-python-scholar', state.completedPythonLevels.length >= PYTHON_CURRICULUM.length);
-  check('ach-last-programmer', state.completedChapters.includes(6));
+  check('ach-last-programmer', state.completedChapters.includes(10));
 
   return newlyUnlocked;
 }

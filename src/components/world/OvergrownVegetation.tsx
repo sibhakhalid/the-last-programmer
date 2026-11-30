@@ -233,10 +233,12 @@ export function OvergrownVegetation({ graphicsQuality, paused }: OvergrownVegeta
     }
   }, [activeGrassCount]);
 
-  useFrame((state) => {
+  useFrame((state, delta) => {
     if (paused || graphicsQuality === 'low') return;
-    frameCounterRef.current += 1;
-    if (graphicsQuality === 'medium' && frameCounterRef.current % 2 !== 0) return;
+    frameCounterRef.current += delta;
+    const minInterval = graphicsQuality === 'medium' ? 0.09 : 0.055;
+    if (frameCounterRef.current < minInterval) return;
+    frameCounterRef.current = 0;
 
     const mesh = grassRef.current;
     if (!mesh) return;
@@ -268,7 +270,7 @@ export function OvergrownVegetation({ graphicsQuality, paused }: OvergrownVegeta
             material={materials.barkMat}
             position={[0, 1.38, 0]}
             rotation={[0.04, 0, -0.05]}
-            castShadow
+            castShadow={graphicsQuality !== 'low'}
             receiveShadow
           />
           <mesh
@@ -276,21 +278,21 @@ export function OvergrownVegetation({ graphicsQuality, paused }: OvergrownVegeta
             material={materials.barkMat}
             position={[-0.48, 2.35, 0.15]}
             rotation={[0.2, 0, 0.65]}
-            castShadow
+            castShadow={graphicsQuality === 'high'}
           />
           <mesh
             geometry={geometries.branch}
             material={materials.barkMat}
             position={[0.45, 2.55, -0.18]}
             rotation={[-0.25, 0, -0.58]}
-            castShadow
+            castShadow={graphicsQuality === 'high'}
           />
           <mesh
             geometry={geometries.canopy}
             material={materials.canopyMat}
             position={[0, 3.25, 0]}
             scale={[1.15, 0.85, 1.1]}
-            castShadow
+            castShadow={graphicsQuality !== 'low'}
             receiveShadow
           />
           <mesh
@@ -298,14 +300,14 @@ export function OvergrownVegetation({ graphicsQuality, paused }: OvergrownVegeta
             material={materials.canopyMat}
             position={[-0.78, 2.8, 0.25]}
             scale={[0.78, 0.68, 0.78]}
-            castShadow
+            castShadow={graphicsQuality === 'high'}
           />
           <mesh
             geometry={geometries.canopy}
             material={materials.canopyMat}
             position={[0.72, 2.95, -0.25]}
             scale={[0.72, 0.64, 0.72]}
-            castShadow
+            castShadow={graphicsQuality === 'high'}
           />
         </group>
       ))}

@@ -8,7 +8,7 @@ interface PendingTask {
   startTime: number;
 }
 
-const EXECUTION_TIMEOUT_MS = 3000;
+const EXECUTION_TIMEOUT_MS = 4500;
 
 class PyodideService {
   private worker: Worker | null = null;
@@ -232,9 +232,9 @@ class PyodideService {
           stdout: '',
           stderr: `Execution timed out after ${EXECUTION_TIMEOUT_MS / 1000} seconds.`,
           errorType: 'TimeoutError',
-          errorMessage: 'Code execution exceeded the 3.0s safety limit.',
+          errorMessage: 'Code execution exceeded the 4.5s safety limit.',
           friendlyExplanation:
-            'Your script ran longer than 3 seconds—usually caused by an infinite while loop or endless recursion. The isolated worker was safely reset.',
+            'Your script ran longer than 4.5 seconds—usually caused by an infinite while loop or endless recursion. The isolated worker was safely reset.',
           timedOut: true,
           durationMs: EXECUTION_TIMEOUT_MS,
         });

@@ -66,7 +66,13 @@ export const PHASE_A_HAZARD_ZONES: HazardZoneDef[] = [
 
 export const CAMPAIGN_ENEMIES: Omit<
   EnemyUnitState,
-  'patrolAngle' | 'yaw' | 'fireCooldown' | 'lastHitAt' | 'defeated' | 'ambushTriggered' | 'spawnProgress'
+  | 'patrolAngle'
+  | 'yaw'
+  | 'fireCooldown'
+  | 'lastHitAt'
+  | 'defeated'
+  | 'ambushTriggered'
+  | 'spawnProgress'
 >[] = [
   // Zone 2 Ambush: West Power Substation
   {
@@ -685,17 +691,23 @@ export function checkProjectileHitTarget(
   targets: CalibrationTargetState[],
   unlockedChapters: number[],
   nowMs: number,
+  previousPosition: { x: number; y: number; z: number } = proj,
 ): { hitTargetId: string | null; destroyed: boolean } {
   if (!proj.fromPlayer) return { hitTargetId: null, destroyed: false };
 
   for (let i = 0; i < targets.length; i++) {
     const target = targets[i];
     if (target.hp <= 0 || !unlockedChapters.includes(target.chapterId)) continue;
-    const dx = proj.x - target.x;
-    const dz = proj.z - target.z;
     const centerY = target.y + 1.15;
-    const dy = proj.y - centerY;
-    if (dx * dx + dz * dz <= target.radius * target.radius && Math.abs(dy) <= 1.25) {
+    if (
+      segmentHitsVerticalCylinder(
+        previousPosition,
+        proj,
+        { x: target.x, y: centerY, z: target.z },
+        target.radius,
+        1.25,
+      )
+    ) {
       target.hp = Math.max(0, target.hp - proj.damage);
       target.lastHitAt = nowMs;
       const destroyed = target.hp === 0;
@@ -840,6 +852,7 @@ export function checkProjectileHitEnemy(
   enemies: EnemyUnitState[],
   unlockedChapters: number[],
   nowMs: number,
+  previousPosition: { x: number; y: number; z: number } = proj,
 ): {
   hitEnemy: EnemyUnitState | null;
   blockedByShield: boolean;
@@ -861,11 +874,16 @@ export function checkProjectileHitEnemy(
       continue;
     }
 
-    const dx = proj.x - enemy.x;
-    const dz = proj.z - enemy.z;
     const centerY = enemy.kind === 'drone' ? enemy.y : enemy.y + 1.0;
-    const dy = proj.y - centerY;
-    if (dx * dx + dz * dz <= enemy.radius * enemy.radius && Math.abs(dy) <= 1.25) {
+    if (
+      segmentHitsVerticalCylinder(
+        previousPosition,
+        proj,
+        { x: enemy.x, y: centerY, z: enemy.z },
+        enemy.radius,
+        1.25,
+      )
+    ) {
       enemy.lastHitAt = nowMs;
       if (enemy.shielded) {
         return { hitEnemy: enemy, blockedByShield: true, defeatedNow: false, droppedLoot: null };
@@ -893,4 +911,32 @@ export function checkProjectileHitEnemy(
   }
 
   return { hitEnemy: null, blockedByShield: false, defeatedNow: false, droppedLoot: null };
+}
+
+export function segmentHitsVerticalCylinder(
+  start: { x: number; y: number; z: number },
+  end: { x: number; y: number; z: number },
+  center: { x: number; y: number; z: number },
+  radius: number,
+  verticalTolerance: number,
+): boolean {
+  const dx = end.x - start.x;
+  const dz = end.z - start.z;
+  const horizontalLengthSq = dx * dx + dz * dz;
+  const closestT =
+    horizontalLengthSq > 0
+      ? Math.max(
+          0,
+          Math.min(1, ((center.x - start.x) * dx + (center.z - start.z) * dz) / horizontalLengthSq),
+        )
+      : 0;
+  const closestX = start.x + dx * closestT;
+  const closestY = start.y + (end.y - start.y) * closestT;
+  const closestZ = start.z + dz * closestT;
+  const offsetX = closestX - center.x;
+  const offsetZ = closestZ - center.z;
+  return (
+    offsetX * offsetX + offsetZ * offsetZ <= radius * radius &&
+    Math.abs(closestY - center.y) <= verticalTolerance
+  );
 }

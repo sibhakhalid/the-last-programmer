@@ -41,6 +41,10 @@ import {
 } from './config/storyChapters';
 import { PLAYER_SPAWN } from './config/worldColliders';
 import { useCrossDeviceInput } from './hooks/useCrossDeviceInput';
+import {
+  enterGameplayImmersiveMode,
+  exitGameplayImmersiveMode,
+} from './hooks/useGameplayImmersiveMode';
 import { TRANSLATIONS } from './i18n/translations';
 import { localSaveAdapter } from './storage/saveAdapter';
 import {
@@ -361,9 +365,7 @@ export default function App() {
       chapterId: reaction.chapterId,
       position: getChapterImpactPosition(reaction.chapterId),
     });
-    setCameraFocus(
-      buildChapterCameraFocus(reaction.chapterId, 'reaction', focusSeqRef.current++),
-    );
+    setCameraFocus(buildChapterCameraFocus(reaction.chapterId, 'reaction', focusSeqRef.current++));
     soundEngine.playWorldReaction();
 
     reactionTimerRef.current = window.setTimeout(
@@ -570,7 +572,8 @@ export default function App() {
         }
         return;
       }
-      soundEngine.playTargetHit();
+      if (defeated) soundEngine.playEnemyDefeated();
+      else soundEngine.playTargetHit();
       if (defeated) {
         commitSave(
           (prev) => ({
@@ -652,6 +655,7 @@ export default function App() {
   }, [commitSave, pushNotification]);
 
   const handleNewGame = useCallback(() => {
+    enterGameplayImmersiveMode();
     clearCameraFocusTimers();
     pendingIntroLaunchRef.current = null;
     pendingReactionRef.current = null;
@@ -697,6 +701,7 @@ export default function App() {
 
   const handleContinueGame = useCallback(() => {
     if (!saveState.hasActiveSave) return;
+    enterGameplayImmersiveMode();
     clearCameraFocusTimers();
     pendingIntroLaunchRef.current = null;
     pendingReactionRef.current = null;
@@ -739,6 +744,7 @@ export default function App() {
 
   const handleDeployChapter = useCallback(
     (chapterId: number) => {
+      enterGameplayImmersiveMode();
       clearCameraFocusTimers();
       pendingIntroLaunchRef.current = null;
       pendingReactionRef.current = null;
@@ -756,7 +762,10 @@ export default function App() {
               targetChapter.npc.position[2] + 3.2,
             ];
       const deployMaxHp = saveState.unlockedChapters.includes(2) ? 120 : 100;
-      const safeHealth = Math.min(deployMaxHp, Math.max(1, saveState.health > 0 ? saveState.health : deployMaxHp));
+      const safeHealth = Math.min(
+        deployMaxHp,
+        Math.max(1, saveState.health > 0 ? saveState.health : deployMaxHp),
+      );
       const syncedSnapshot: PlayerStateSnapshot = {
         ...INITIAL_PLAYER_STATE,
         posX: spawnNearNpc[0],
@@ -839,6 +848,7 @@ export default function App() {
   }, [clearCameraFocusTimers, pushNotification]);
 
   const handleExitToMenu = useCallback(() => {
+    exitGameplayImmersiveMode();
     clearCameraFocusTimers();
     pendingIntroLaunchRef.current = null;
     pendingReactionRef.current = null;
@@ -896,8 +906,7 @@ export default function App() {
         ),
         ...STORY_CHAPTERS.filter(
           (c) =>
-            saveState.unlockedChapters.includes(c.id) &&
-            saveState.completedChapters.includes(c.id),
+            saveState.unlockedChapters.includes(c.id) && saveState.completedChapters.includes(c.id),
         ),
       ];
 
@@ -1198,8 +1207,7 @@ export default function App() {
         ),
         ...STORY_CHAPTERS.filter(
           (c) =>
-            saveState.unlockedChapters.includes(c.id) &&
-            saveState.completedChapters.includes(c.id),
+            saveState.unlockedChapters.includes(c.id) && saveState.completedChapters.includes(c.id),
         ),
       ];
 
@@ -1353,11 +1361,7 @@ export default function App() {
           if (targetChapter.id === 1) {
             nextHealth = 120;
             nextEnergy = 100;
-          } else if (
-            targetChapter.id === 2 ||
-            targetChapter.id === 4 ||
-            targetChapter.id === 8
-          ) {
+          } else if (targetChapter.id === 2 || targetChapter.id === 4 || targetChapter.id === 8) {
             nextInventory = addInventoryItem(nextInventory, 'reserve-cell');
           } else if (targetChapter.id === 5) {
             nextHealth = Math.min(120, nextHealth + 25);

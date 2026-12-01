@@ -138,9 +138,12 @@ class SoundEngine {
     this.playTone(130.81, 261.63, 0.48, 'sine', 0.85);
     const notes = [523.25, 659.25, 783.99, 1046.5];
     notes.forEach((freq, idx) => {
-      window.setTimeout(() => {
-        this.playTone(freq, freq * 1.03, 0.3, 'triangle', 0.65);
-      }, 65 + idx * 85);
+      window.setTimeout(
+        () => {
+          this.playTone(freq, freq * 1.03, 0.3, 'triangle', 0.65);
+        },
+        65 + idx * 85,
+      );
     });
   }
 
@@ -175,6 +178,13 @@ class SoundEngine {
 
   public playTargetHit() {
     this.playTone(840, 1280, 0.08, 'triangle', 0.6);
+  }
+
+  public playEnemyDefeated() {
+    this.playTone(260, 92, 0.24, 'sawtooth', 0.7);
+    window.setTimeout(() => {
+      this.playTone(740, 1040, 0.16, 'triangle', 0.55);
+    }, 90);
   }
 
   public playPlayerHit() {

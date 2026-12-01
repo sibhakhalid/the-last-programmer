@@ -199,17 +199,28 @@ export function CombatEntities3D({
       const shieldMesh = enemyShieldRefs.current[i];
       if (!grp) continue;
 
+      const deathAgeMs = enemy.defeated ? nowMs - enemy.lastHitAt : 0;
+      const dying = enemy.defeated && deathAgeMs >= 0 && deathAgeMs < 520;
       const visible =
-        !enemy.defeated && enemy.ambushTriggered && unlockedChapters.includes(enemy.chapterId);
+        (!enemy.defeated || dying) &&
+        enemy.ambushTriggered &&
+        unlockedChapters.includes(enemy.chapterId);
       grp.visible = visible;
       if (!visible) continue;
 
       const warpScale = Math.max(0.08, enemy.spawnProgress);
-      grp.scale.setScalar(warpScale);
+      const deathProgress = dying ? Math.min(1, deathAgeMs / 520) : 0;
+      const hitProgress = !enemy.defeated ? Math.max(0, 1 - (nowMs - enemy.lastHitAt) / 130) : 0;
+      const hitPulse = Math.sin(hitProgress * Math.PI) * 0.1;
+      grp.scale.setScalar(warpScale * (1 + hitPulse) * (1 - deathProgress * 0.82));
       const hoverOffset =
-        enemy.kind === 'drone' && !paused ? Math.sin(t * 3.6 + i * 1.3) * 0.12 : 0;
-      grp.position.set(enemy.x, enemy.y + hoverOffset, enemy.z);
-      grp.rotation.y = enemy.yaw;
+        enemy.kind === 'drone' && !paused && !dying ? Math.sin(t * 3.6 + i * 1.3) * 0.12 : 0;
+      grp.position.set(enemy.x, enemy.y + hoverOffset - deathProgress * 0.48, enemy.z);
+      grp.rotation.set(
+        hitProgress * 0.1,
+        enemy.yaw,
+        deathProgress * (enemy.kind === 'drone' ? 1.6 : 0.95),
+      );
 
       const hitRecently = nowMs - enemy.lastHitAt < 130;
       if (eye) {
@@ -228,7 +239,7 @@ export function CombatEntities3D({
       }
 
       if (hpBar) {
-        hpBar.visible = !enemy.friendly;
+        hpBar.visible = !enemy.friendly && !enemy.defeated;
         const ratio = Math.max(0.001, enemy.hp / enemy.maxHp);
         hpBar.scale.x = ratio;
         hpBar.position.x = -(1 - ratio) * 0.48;

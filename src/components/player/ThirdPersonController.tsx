@@ -14,6 +14,7 @@ import {
   getActiveAmbushInfo,
   PHASE_A_HAZARD_ZONES,
   pointHitsStaticBox,
+  segmentHitsVerticalCylinder,
   startWeaponReload,
   stepEnemyAI,
   stepTargetsRespawn,
@@ -571,11 +572,7 @@ export function ThirdPersonController({
           cameraFocus.cameraPos[1] + swayY,
           cameraFocus.cameraPos[2],
         );
-        _lookTarget.set(
-          cameraFocus.focusPos[0],
-          cameraFocus.focusPos[1],
-          cameraFocus.focusPos[2],
-        );
+        _lookTarget.set(cameraFocus.focusPos[0], cameraFocus.focusPos[1], cameraFocus.focusPos[2]);
 
         const cam = state.camera;
         const posLambda = cameraFocus.phase === 'intro' ? 6.4 : 5.4;
@@ -1002,6 +999,7 @@ export function ThirdPersonController({
       const projectiles = projectilesRef.current;
       for (let i = projectiles.length - 1; i >= 0; i--) {
         const proj = projectiles[i];
+        const previousPosition = { x: proj.x, y: proj.y, z: proj.z };
         proj.x += proj.vx * dt;
         proj.y += proj.vy * dt;
         proj.z += proj.vz * dt;
@@ -1013,6 +1011,7 @@ export function ThirdPersonController({
             enemiesRef.current,
             unlockedChapters,
             nowMs,
+            previousPosition,
           );
           if (enemyHit.hitEnemy) {
             lastHitMarkerAtRef.current = nowMs;
@@ -1037,6 +1036,7 @@ export function ThirdPersonController({
             targetsRef.current,
             unlockedChapters,
             nowMs,
+            previousPosition,
           );
           if (hitRes.hitTargetId) {
             lastHitMarkerAtRef.current = nowMs;
@@ -1047,10 +1047,15 @@ export function ThirdPersonController({
           }
         } else {
           // Enemy projectile hitting player
-          const pdx = proj.x - p.pos.x;
-          const pdz = proj.z - p.pos.z;
-          const pdy = proj.y - (p.pos.y + 1.05);
-          if (pdx * pdx + pdz * pdz <= 0.42 && Math.abs(pdy) <= 1.05) {
+          if (
+            segmentHitsVerticalCylinder(
+              previousPosition,
+              proj,
+              { x: p.pos.x, y: p.pos.y + 1.05, z: p.pos.z },
+              0.65,
+              1.05,
+            )
+          ) {
             const dmgRes = applyPlayerDamage(
               healthRef.current,
               proj.damage,

@@ -60,8 +60,28 @@ export function PythonTerminalModal({
   const [result, setResult] = useState<PythonRunResult | null>(null);
   const [failedAttempts, setFailedAttempts] = useState(0);
   const [mobilePane, setMobilePane] = useState<'guide' | 'editor'>('editor');
+  const terminalRootRef = useRef<HTMLDivElement>(null);
   const celebrationCardRef = useRef<HTMLDivElement>(null);
   const runtimeState = useSyncExternalStore(pyodideService.subscribe, pyodideService.getState);
+
+  useEffect(() => {
+    if (!open) return;
+    const root = terminalRootRef.current;
+    const visualViewport = window.visualViewport;
+    const syncViewportHeight = () => {
+      if (root) root.style.height = `${visualViewport?.height ?? window.innerHeight}px`;
+    };
+    syncViewportHeight();
+    visualViewport?.addEventListener('resize', syncViewportHeight);
+    visualViewport?.addEventListener('scroll', syncViewportHeight);
+    window.addEventListener('resize', syncViewportHeight);
+    return () => {
+      visualViewport?.removeEventListener('resize', syncViewportHeight);
+      visualViewport?.removeEventListener('scroll', syncViewportHeight);
+      window.removeEventListener('resize', syncViewportHeight);
+      if (root) root.style.height = '';
+    };
+  }, [open]);
 
   useEffect(() => {
     if (!result?.validated) return;
@@ -160,6 +180,7 @@ export function PythonTerminalModal({
 
   return (
     <div
+      ref={terminalRootRef}
       role="dialog"
       aria-modal="true"
       aria-labelledby="python-terminal-title"
@@ -216,11 +237,7 @@ export function PythonTerminalModal({
                   <span
                     key={idx}
                     className={`h-2 w-2.5 rounded-sm transition-colors ${
-                      used
-                        ? failedAttempts >= 4
-                          ? 'bg-[#EF4444]'
-                          : 'bg-[#EA7338]'
-                        : 'bg-white/15'
+                      used ? (failedAttempts >= 4 ? 'bg-[#EF4444]' : 'bg-[#EA7338]') : 'bg-white/15'
                     }`}
                   />
                 );
@@ -283,7 +300,7 @@ export function PythonTerminalModal({
       </header>
 
       {/* Mobile View Switcher (< lg) */}
-      <div className="grid grid-cols-2 border-b border-white/10 bg-[#0D121C] lg:hidden">
+      <div className="python-terminal-tabs grid grid-cols-2 border-b border-white/10 bg-[#0D121C] lg:hidden">
         <button
           type="button"
           onClick={() => setMobilePane('editor')}
@@ -311,10 +328,10 @@ export function PythonTerminalModal({
       </div>
 
       {/* Main Responsive Split Workspace */}
-      <div className="mx-auto grid min-h-0 w-full max-w-7xl flex-1 gap-4 overflow-y-auto p-3 sm:p-5 lg:grid-cols-[400px_1fr] lg:overflow-hidden">
+      <div className="python-terminal-workspace mx-auto grid min-h-0 w-full max-w-7xl flex-1 gap-4 overflow-y-auto p-3 sm:p-5 lg:grid-cols-[400px_1fr] lg:overflow-hidden">
         {/* Left Column: Contextual Task, World Reaction & Hints */}
         <div
-          className={`flex-col gap-3 lg:overflow-y-auto lg:pr-1 ${
+          className={`python-terminal-guide flex-col gap-3 lg:overflow-y-auto lg:pr-1 ${
             mobilePane === 'guide' ? 'flex' : 'hidden lg:flex'
           }`}
         >
@@ -366,12 +383,12 @@ export function PythonTerminalModal({
 
         {/* Right Column: Sleek Code Editor + Run Bar + Output / World Reaction Showcase */}
         <div
-          className={`flex-col gap-3 lg:min-h-0 lg:overflow-y-auto ${
+          className={`python-terminal-editor flex-col gap-3 lg:min-h-0 lg:overflow-y-auto ${
             mobilePane === 'editor' ? 'flex' : 'hidden lg:flex'
           }`}
         >
           {/* Compact Mobile Task Summary Banner + Quick Syntax */}
-          <div className="rounded-xl border border-white/10 bg-[#111622] p-3 lg:hidden space-y-2">
+          <div className="python-terminal-mobile-summary rounded-xl border border-white/10 bg-[#111622] p-3 lg:hidden space-y-2">
             <div className="flex items-start justify-between gap-2">
               <p className="text-xs leading-relaxed text-[#E2E8F0]">{lesson.briefing}</p>
               <button
@@ -431,7 +448,7 @@ export function PythonTerminalModal({
             </div>
           </div>
 
-          <div className="min-h-[195px] sm:min-h-[230px] flex-1">
+          <div className="python-terminal-editor-shell min-h-[195px] sm:min-h-[230px] flex-1">
             <PythonCodeEditor
               initialValue={lesson.starterCode}
               externalSync={editorSync}
